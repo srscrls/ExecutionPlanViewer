@@ -1,6 +1,6 @@
 # Interpreting SQL Server execution times
 
-This is a specification for future analysis. The inspector only reads reported values.
+The Analysis library implements the serial subset below. The desktop inspector still displays only reported values.
 
 ## Evidence and scope
 
@@ -10,7 +10,7 @@ The SSMS 22 ShowPlanXML schema (2004/07/showplan/showplanxml.xsd, QueryPlanType)
 
 [Microsoft's profiling reference](https://learn.microsoft.com/en-us/sql/relational-databases/performance/query-profiling-infrastructure) describes standard profiling (including STATISTICS XML), and lighter collection with different counter coverage. Lightweight profiling is enabled by default from 2019 and can be disabled. CPU data may be absent. A file rarely identifies every collection setting. An estimated plan has no observed execution. A live snapshot may be incomplete.
 
-## Decision table for future analysis
+## Timing interpretation
 
 Apply independently to CPU and elapsed time for each thread and query. Interpret actual execution mode from the counter. Never substitute estimated execution mode. The conventional behavior below follows [Understanding Execution Plan Operator Timings](https://sqlperformance.com/2021/03/sql-performance/execution-plan-timings).
 
@@ -34,4 +34,30 @@ False rules out a query-wide exclusive override. It does not establish that batc
 - **Statement totals.** Prefer QueryTimeStats CPU and elapsed for the associated query. Never infer statement duration from the root operator. For future CPU share require a positive measured CPU denominator for the same scope and verified exclusive numerator. Missing work, rounding and profiling overhead can prevent shares summing to 100 percent.
 - **Reliability.** Directly reported means a named XML field with scope. Derived means arithmetic on complete compatible evidence. Estimated requires an explicit assumption and separate label. Unavailable requires a reason. Preserve the original values and provenance in every case.
 
-Before enabling calculations, compare controlled serial row, batch, mixed and exchange plans under known capture configurations. Test repeated inner executions, short intervals, coordinator offsets, partial data and explicit exclusive profiling. The current tests validate extraction only.
+Before expanding coverage, compare more controlled captures with known profiling configurations, especially exclusive profiling, batch mode, mixed mode and exchanges.
+
+## Implemented serial subset
+
+Call `SerialTimingAnalyser.Analyse(statement, query)` with the exact QueryStatistics instance from statement.Queries. Query identity matters because two cursor operations can have identical statistics. Each result retains the original operator and separate ReportedMs, SelfMs and SubtreeMs metrics for CPU and elapsed time. Metric<T> carries a reliability category and provenance. Unavailable metrics always include an explanation. Estimated is available for future models and is never used as a fallback for missing timings.
+
+The analyser requires one complete parent-first tree, query DOP 0 or 1, explicit Parallel=false everywhere, no exchanges, and one thread 0 record with one execution in actual row mode on every node. DOP 0 alone proves nothing. A missing worker record anywhere blocks attribution throughout the query. Individual missing CPU or elapsed fields are handled separately. Multiple records remain on the source operator without a scalar aggregate.
+
+- Recognised scan, seek, lookup, constant and table-valued function leaves use the same reported interval for local and subtree time within the visible plan.
+- With ExclusiveProfileTimeActive=true, internal self time is reported directly. Internal subtree time remains unavailable. This evidence takes precedence over caller input.
+- With explicit false on this strictly serial row tree, the measured interval is interpreted as inclusive. With an absent flag the default withholds both internal metrics. Only supply `confirmedInclusiveRowProfile: true` for a capture whose profiling semantics have been independently established. Never set this from server version alone.
+- For inclusive Sort, Stream Aggregate, Filter, Top and Compute Scalar with one input, or Nested Loops, Merge Join and Hash Match with two, subtract each direct inclusive child once. The implementation checks the remaining balance before each subtraction to avoid overflow and rejects negative results. Other shapes retain the reported inclusive interval without a self calculation. These rules depend on ordinary synchronous child calls. An XML file cannot prove the precise scheduling or instrumentation of those calls.
+
+### Local verification
+
+The reduced SerialSort.sqlplan fixture comes from SQL Server 2025 build 17.0.1000.7 in tempdb with standard profiling. Reproduce the shape with the following query on a compatible server.
+
+```sql
+SET STATISTICS XML ON;
+SELECT TOP (1) value
+FROM GENERATE_SERIES(1, 250000)
+ORDER BY value DESC
+OPTION (MAXDOP 1, USE HINT('DISALLOW_BATCH_MODE'));
+SET STATISTICS XML OFF;
+```
+
+The capture reported DOP 0, Parallel=0 and only thread 0. Both query and sort showed 33 ms CPU and elapsed. The input showed 10 ms each. Under the conventional inclusive interpretation, the regression test expects 23 ms of derived sort time for each metric. The query totals support this interpretation but cannot independently measure the residual. The flag was absent, so default analysis withholds the residual. Timings vary across runs. A second aggregate capture contained uninstrumented Compute Scalar operators, illustrating why incomplete records block subtraction. Branching and explicit exclusive cases use synthetic evidence.

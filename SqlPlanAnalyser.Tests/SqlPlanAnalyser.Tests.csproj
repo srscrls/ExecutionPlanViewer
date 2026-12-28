@@ -21,13 +21,13 @@
   <ItemGroup>
     <ProjectReference Include="..\SqlPlanAnalyser.Core\SqlPlanAnalyser.Core.csproj" />
     <ProjectReference Include="..\SqlPlanAnalyser.ShowPlan\SqlPlanAnalyser.ShowPlan.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Analysis\SqlPlanAnalyser.Analysis.csproj" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(ValidateCaptures)' == 'true'">
     <DefineConstants>$(DefineConstants);VALIDATE_CAPTURES</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(ValidateCaptures)' == 'true'">
-    <EmbeddedResource Include="../obj/captures/*.sqlplan"
-                      LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../obj/captures/*.sqlplan" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
