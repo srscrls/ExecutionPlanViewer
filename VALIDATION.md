@@ -35,3 +35,7 @@ foreach ($file in 'parallel_row_over_batch_plan.sqlplan','adaptive_join_nested_l
 }
 dotnet test SqlPlanAnalyser.Tests -c Release -p:ValidateCaptures=true
 ```
+
+## Timing checks on external fixtures
+
+The opt-in suite also checks worker CPU and elapsed counters in the two PerformanceStudio fixtures. The adaptive join plan shows 840 ms summed CPU and a longest worker interval of 111 ms on batch scan node 5. The synthetic mixed plan shows 23 ms summed worker CPU at node 2, and 24 ms root self CPU only under explicit caller confirmation of inclusive row profiling. The default leaves root attribution unavailable. These checks validate arithmetic and scope handling on saved XML. They do not independently measure engine internals.

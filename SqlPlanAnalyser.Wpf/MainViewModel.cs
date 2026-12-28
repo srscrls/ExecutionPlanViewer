@@ -54,7 +54,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         if (current == null) return;
         try
         {
-            var timings = await Task.Run(() => SerialTimingAnalyser.AnalyseStatement(current, token), token);
+            var timings = await Task.Run(() => TimingAnalyser.AnalyseStatement(current, token), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
             Rows = timings;
             SelectedRow = Rows.FirstOrDefault();
@@ -100,6 +100,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         AddMetric("Self elapsed", row.Elapsed.SelfMs);
         AddMetric("Subtree elapsed", row.Elapsed.SubtreeMs);
         AddMetric("Reported elapsed", row.Elapsed.ReportedMs);
+        if (row.LongestWorkerMs != null)
+            AddMetric("Longest worker interval", row.LongestWorkerMs);
         AddMetric("Self CPU", row.Cpu.SelfMs);
         AddMetric("Subtree CPU", row.Cpu.SubtreeMs);
         AddMetric("Reported CPU", row.Cpu.ReportedMs);

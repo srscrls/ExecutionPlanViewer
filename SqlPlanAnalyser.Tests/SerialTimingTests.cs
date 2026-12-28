@@ -125,8 +125,16 @@ public class SerialTimingTests
         Assert.Equal(13L, root.Elapsed.SelfMs.Value);
     }
 
+    [Fact]
+    public async Task SingleBatchLeafHasCompleteScopeUnderConfirmedInclusiveRowParent()
+    {
+        var rows = await Run(Leaf.Replace("Row", "Batch"));
+        Assert.Equal(6L, rows[0].Cpu.SelfMs.Value);
+        Assert.Equal(13L, rows[0].Elapsed.SelfMs.Value);
+        Assert.Equal(7L, rows[1].Elapsed.SubtreeMs.Value);
+    }
+
     [Theory]
-    [InlineData("Row", "Batch")]
     [InlineData("ActualExecutionMode='Row'", "")]
     [InlineData("Thread='0'", "Thread='1'")]
     [InlineData("ActualExecutions='1'", "ActualExecutions='0'")]

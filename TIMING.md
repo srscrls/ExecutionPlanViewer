@@ -1,6 +1,6 @@
 # Interpreting SQL Server execution times
 
-The Analysis library implements the serial subset below. The operator grid uses AnalyseStatement to display reported, self and subtree times. It never assumes a missing profiling flag confirms inclusive timing.
+The Analysis library supports serial and parallel plans under the conditions below. The operator grid uses AnalyseStatement to display reported, self and subtree times. It never assumes a missing profiling flag confirms inclusive timing.
 
 ## Evidence and scope
 
@@ -36,16 +36,16 @@ False rules out a query-wide exclusive override. It does not establish that batc
 
 Before expanding coverage, compare more controlled captures with known profiling configurations, especially exclusive profiling, batch mode, mixed mode and exchanges.
 
-## Implemented serial subset
+## Serial execution
 
-Call `SerialTimingAnalyser.Analyse(statement, query)` with the exact QueryStatistics instance from statement.Queries. Query identity matters because two cursor operations can have identical statistics. Each result retains the original operator and separate ReportedMs, SelfMs and SubtreeMs metrics for CPU and elapsed time. Metric<T> carries a reliability category and provenance. Unavailable metrics always include an explanation. Estimated is available for future models and is never used as a fallback for missing timings.
+Call `TimingAnalyser.Analyse(statement, query)` with the exact QueryStatistics instance from statement.Queries. Query identity matters because two cursor operations can have identical statistics. Each result retains the original operator and separate ReportedMs, SelfMs and SubtreeMs metrics for CPU and elapsed time. Metric<T> carries a reliability category and provenance. Unavailable metrics always include an explanation. Estimated is available for future models and is never used as a fallback for missing timings.
 
-The analyser requires one complete parent-first tree, query DOP 0 or 1, explicit Parallel=false everywhere, no exchanges, and one thread 0 record with one execution in actual row mode on every node. DOP 0 alone proves nothing. A missing worker record anywhere blocks attribution throughout the query. Individual missing CPU or elapsed fields are handled separately. Multiple records remain on the source operator without a scalar aggregate.
+Serial analysis requires one complete parent-first tree, query DOP 0 or 1, explicit Parallel=false everywhere, no exchanges, and one thread 0 record with one execution in actual row or batch mode on every node. DOP 0 alone proves nothing. A missing worker record anywhere blocks attribution throughout the query. Individual missing CPU or elapsed fields are handled separately. Multiple records remain on the source operator without a scalar aggregate.
 
 - Recognised scan, seek, lookup, constant and table-valued function leaves use the same reported interval for local and subtree time within the visible plan.
-- With ExclusiveProfileTimeActive=true, internal self time is reported directly. Internal subtree time remains unavailable. This evidence takes precedence over caller input.
-- With explicit false on this strictly serial row tree, the measured interval is interpreted as inclusive. With an absent flag the default withholds both internal metrics. Only supply `confirmedInclusiveRowProfile: true` for a capture whose profiling semantics have been independently established. Never set this from server version alone.
-- For inclusive Sort, Stream Aggregate, Filter, Top and Compute Scalar with one input, or Nested Loops, Merge Join and Hash Match with two, subtract each direct inclusive child once. The implementation checks the remaining balance before each subtraction to avoid overflow and rejects negative results. Other shapes retain the reported inclusive interval without a self calculation. These rules depend on ordinary synchronous child calls. An XML file cannot prove the precise scheduling or instrumentation of those calls.
+- With ExclusiveProfileTimeActive=true, internal row-mode self time is reported directly. Internal subtree time remains unavailable. This evidence takes precedence over caller input.
+- With explicit false on a row-mode operator, the measured interval is interpreted as inclusive. With an absent flag the default withholds both internal metrics. Only supply `confirmedInclusiveRowProfile: true` for a capture whose profiling semantics have been independently established. Never set this from server version alone.
+- For inclusive unary Hash Match aggregates, Sort, Stream Aggregate, Filter, Top and Compute Scalar with one input, or Nested Loops, Merge Join and Hash Match with two, subtract each direct inclusive child once. The implementation checks the remaining balance before each subtraction to avoid overflow and rejects negative results. Other shapes retain the reported inclusive interval without a self calculation. These rules depend on ordinary synchronous child calls. An XML file cannot prove the precise scheduling or instrumentation of those calls.
 
 ### Local verification
 
@@ -61,3 +61,22 @@ SET STATISTICS XML OFF;
 ```
 
 The capture reported DOP 0, Parallel=0 and only thread 0. Both query and sort showed 33 ms CPU and elapsed. The input showed 10 ms each. Under the conventional inclusive interpretation, the regression test expects 23 ms of derived sort time for each metric. The query totals support this interpretation but cannot independently measure the residual. The flag was absent, so default analysis withholds the residual. Timings vary across runs. A second aggregate capture contained uninstrumented Compute Scalar operators, illustrating why incomplete records block subtraction. Branching and explicit exclusive cases use synthetic evidence.
+
+## Batch and mixed-mode execution
+
+Use ActualExecutionMode on each worker. The analyser follows the conventional local timing interpretation for actual Batch counters documented by [Paul White](https://sqlperformance.com/2021/03/sql-performance/execution-plan-timings). Neither a columnstore access nor an estimated mode proves a worker ran in batch mode. Explicit exclusive profiling remains consistent with that interpretation.
+
+For a recognised batch leaf, local and visible subtree time coincide. For a supported internal batch shape, subtree CPU is local CPU plus the complete CPU subtree of each immediate input. Stop if an input lacks coverage or the sum would overflow. Keep local time even when composition fails. Internal batch elapsed remains local because a list of intervals does not establish complete elapsed coverage.
+
+Each confirmed inclusive row parent subtracts only complete direct input subtrees. With 100 ms inclusive CPU above a 10 ms batch sort and 70 ms batch scan, the sort subtree consumes 80 ms and the row operator accounts for 20 ms. The matching elapsed subtraction is withheld because the internal batch subtree has no measured duration. A batch parent above an inclusive row input counts that input once. An unknown row scope blocks dependent calculations. These are interpretations of captured counters, subject to profiling overhead and millisecond rounding.
+
+## Parallel execution
+
+DOP above one selects worker analysis. The analyser retains original records on the operator and exposes raw scalar fields only for single records. Aggregated CPU is derived.
+
+- Require an explicitly parallel operator, one distinct positive ID per worker, a worker count equal to DOP, one execution per worker and one consistent known actual mode. IDs need not be contiguous. DOP is a conservative coverage check, not proof that all operators actually used that many workers. Uneven participation, repeated executions and adaptive branches can therefore have unavailable results.
+- A thread 0 record remains visible. Only exclude it from CPU when it reports zero executions and zero CPU with no positive row count. A nonzero startup offset must never become worker wall time.
+- Compute CPU for each worker first. At every input look up that same thread ID. Never compensate for a negative worker residual with another worker. Block composition through an exchange, a coordinator-only operator, an incomplete worker set or unknown scope. Independently measured local batch CPU can still be available. Sum each CPU metric only when every worker has that metric and the total fits Int64.
+- Self and subtree elapsed time are unavailable in parallel queries. Properties separately shows the maximum of complete nonnegative worker ActualElapsedms counters, excluding thread 0. This is the longest reported interval and can include descendants or waits. Use QueryTimeStats for query elapsed time. Missing CPU alone does not invalidate elapsed counters and vice versa.
+
+The original SerialTimingAnalyser methods forward to TimingAnalyser. Existing clients receive the expanded interpretation. The desktop never forces inclusive profiling when the query flag is absent.

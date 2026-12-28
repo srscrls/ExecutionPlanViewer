@@ -1,11 +1,33 @@
 #if VALIDATE_CAPTURES
 using System.Xml.Linq;
+using SqlPlanAnalyser.Analysis;
 using SqlPlanAnalyser.ShowPlan;
 
 namespace SqlPlanAnalyser.Tests;
 
 public class CaptureTests
 {
+    [Theory]
+    [InlineData("adaptive_join_nested_loops_plan", 5, 840, 111)]
+    [InlineData("parallel_row_over_batch_plan", 2, 23, 900)]
+    public async Task ParallelBatchCpuAndWorkerDurationMatchCapture(string name, int node, long cpu, long longest)
+    {
+        using var input = typeof(CaptureTests).Assembly.GetManifestResourceStream(name + ".sqlplan");
+        Assert.NotNull(input);
+        var statement = Assert.Single((await ShowPlanParser.ParseAsync(input)).Statements);
+        var rows = TimingAnalyser.AnalyseStatement(statement);
+        var target = Assert.Single(rows, r => r.Operator.NodeId == node);
+        Assert.Equal(cpu, target.Cpu.SelfMs.Value);
+        Assert.Equal(longest, target.LongestWorkerMs!.Value);
+        Assert.All(rows, row => Assert.Null(row.Elapsed.SubtreeMs.Value));
+        if (name == "parallel_row_over_batch_plan")
+        {
+            Assert.Null(rows[0].Cpu.SelfMs.Value);
+            var confirmed = TimingAnalyser.Analyse(statement, statement.Queries.Single(), true);
+            Assert.Equal(24L, confirmed[0].Cpu.SelfMs.Value);
+        }
+    }
+
     [Theory]
     [InlineData("SQL_2019_Actual", "15.0.4520.7", 12, 309, 499)]
     [InlineData("SQL_2019_Estimated", "15.0.4520.7", 22, 290, 0)]
