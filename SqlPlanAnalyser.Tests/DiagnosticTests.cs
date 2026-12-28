@@ -30,15 +30,15 @@ public class DiagnosticTests
            $"ActualRows='{rows}' ActualRowsRead='{read}' ActualCPUms='{cpu}' ActualElapsedms='{elapsed}'/>";
 
     [Fact]
-    public async Task FixtureCoversAllFiveRulesWithOperatorScopeAndReliability()
+    public async Task FixtureCoversSixRulesWithOperatorScopeAndReliability()
     {
         using var input = typeof(DiagnosticTests).Assembly.GetManifestResourceStream(
             "SqlPlanAnalyser.Tests.Fixtures.Diagnostics.sqlplan")!;
         var statement = Assert.Single((await ShowPlanParser.ParseAsync(input)).Statements);
         var rows = ResourceAnalyser.AnalyseStatement(statement);
         var findings = DiagnosticEngine.Evaluate(statement, rows);
-        Assert.Equal(5, findings.Count);
-        Assert.Equal(5, findings.Select(f => f.Kind).Distinct().Count());
+        Assert.Equal(6, findings.Count);
+        Assert.Equal(6, findings.Select(f => f.Kind).Distinct().Count());
         var spill = Assert.Single(findings, f => f.Kind == FindingKind.Spill);
         Assert.Same(rows[0], spill.Context.Row);
         Assert.Equal(FindingPriority.High, spill.Priority);

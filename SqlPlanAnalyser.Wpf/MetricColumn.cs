@@ -15,7 +15,7 @@ public sealed class MetricColumn : DataGridTemplateColumn
 
     protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
     {
-        var presenter = new ContentPresenter { ContentTemplate = CellTemplate };
+        var presenter = new ContentPresenter { ContentTemplate = CellTemplate, Tag = MetricPath.Contains("Ms") ? "Time" : null };
         presenter.SetBinding(ContentPresenter.ContentProperty, new Binding(MetricPath));
         return presenter;
     }

@@ -6,5 +6,12 @@ public enum FindingKind
     ExcessiveRowsRead,
     Spill,
     ImplicitConversion,
-    WorkerSkew
+    WorkerSkew,
+    KeyLookup,
+    RepeatedLoops,
+    Spool,
+    ExcessiveGrant,
+    PossibleGrantShortfall,
+    ResidualPredicate,
+    MissingIndex
 }

@@ -5,14 +5,27 @@ namespace SqlPlanAnalyser.Analysis;
 public static class DiagnosticEngine
 {
     public static IReadOnlyList<Func<DiagnosticContext, DiagnosticFinding?>> Rules { get; } =
-        [Cardinality, ExcessiveReads, Spill, Conversion, WorkerSkew];
+        [Cardinality, ExcessiveReads, Spill, Conversion, WorkerSkew,
+         AdditionalRules.Lookup, AdditionalRules.Loops, AdditionalRules.Spool, AdditionalRules.Grant,
+         AdditionalRules.Residual, AdditionalRules.Indexes];
 
     // Use the rows already computed for the grid. Each query is evaluated separately
     // so query warnings never acquire an invented operator association.
     public static IReadOnlyList<DiagnosticFinding> Evaluate(PlanStatement statement, IReadOnlyList<OperatorAnalysis> rows,
-        CancellationToken token = default, IReadOnlyList<Func<DiagnosticContext, DiagnosticFinding?>>? rules = null)
+        CancellationToken token = default, IReadOnlyList<Func<DiagnosticContext, DiagnosticFinding?>>? rules = null,
+        DiagnosticThresholds? thresholds = null)
     {
         token.ThrowIfCancellationRequested();
+        thresholds ??= DiagnosticThresholds.Default;
+        thresholds.Validate();
+        var byOperator = new Dictionary<PlanOperator, OperatorAnalysis>();
+        var spilling = new HashSet<QueryStatistics>(ReferenceEqualityComparer.Instance);
+        foreach (var row in rows)
+        {
+            token.ThrowIfCancellationRequested();
+            byOperator[row.Operator] = row;
+            if (row.Operator is { Query: { } owner, Evidence.Spills.Count: > 0 }) spilling.Add(owner);
+        }
         var findings = new List<DiagnosticFinding>();
         var numbers = new Dictionary<QueryStatistics, int>(ReferenceEqualityComparer.Instance);
         void Check(DiagnosticContext context)
@@ -25,12 +38,17 @@ public static class DiagnosticEngine
         foreach (var query in statement.Queries)
         {
             numbers.Add(query, numbers.Count + 1);
-            Check(new(numbers[query], null, query.Evidence));
+            Check(new(numbers[query], null, query.Evidence)
+            {
+                Limits = thresholds, Query = query, HasSpill = spilling.Contains(query) || query.Evidence.Spills.Count > 0
+            });
         }
         foreach (var row in rows)
         {
             int? number = row.Operator.Query is { } query && numbers.TryGetValue(query, out int id) ? id : null;
-            Check(new(number, row, row.Operator.Evidence));
+            var inner = row.Operator is { Physical: "Nested Loops", Children: [_, var child] }
+                ? byOperator.GetValueOrDefault(child) : null;
+            Check(new(number, row, row.Operator.Evidence) { Limits = thresholds, Inner = inner });
         }
         return findings.OrderByDescending(f => f.Priority)
             .ThenByDescending(f => f.Context.Row?.Timing.Cpu.SelfMs.Value)
@@ -41,9 +59,9 @@ public static class DiagnosticEngine
     private static DiagnosticFinding? Cardinality(DiagnosticContext context)
     {
         if (context.Row?.Resources is not { } m || m.ComparableRows.Value is not double actual ||
-            m.EstimatedRows.Value is not double expected || Math.Abs(actual - expected) < 100) return null;
+            m.EstimatedRows.Value is not double expected || Math.Abs(actual - expected) < context.Limits.RowGap) return null;
         var factor = m.CardinalityErrorFactor;
-        if (factor.Value is not >= 10 && actual != 0 && expected != 0) return null;
+        if (!(factor.Value >= context.Limits.CardinalityFactor) && actual != 0 && expected != 0) return null;
         var comparison = factor.Value is double ratio ? $"{ratio:G4}× difference" : "One count is zero";
         var direction = actual > expected ? "underestimate" : "overestimate";
         var basis = m.ComparableRows.Reliability == MetricReliability.Estimated
@@ -57,7 +75,7 @@ public static class DiagnosticEngine
     private static DiagnosticFinding? ExcessiveReads(DiagnosticContext context)
     {
         if (context.Row?.Resources is not { } m || m.RowsRead.Value is not long read || m.Rows.Value is not long returned ||
-            read - returned < 1000 || (returned != 0 && m.RowsReadPerRow.Value is not >= 10)) return null;
+            !AdditionalRules.Amplified(context, m, read, returned)) return null;
         var ratio = returned == 0 ? "No rows returned" : $"{m.RowsReadPerRow.Value:G4} rows read per returned row";
         return new(context, FindingKind.ExcessiveRowsRead, context.Priority, MetricReliability.Derived,
             "Excessive rows read", $"{read:N0} rows read, {returned:N0} returned. {ratio}.",
@@ -77,7 +95,7 @@ public static class DiagnosticEngine
             if (spill.WritesToTempDb is >= 0) details.Add($"WritesToTempDb = {spill.WritesToTempDb:N0}");
             if (spill.ReadsFromTempDb is >= 0) details.Add($"ReadsFromTempDb = {spill.ReadsFromTempDb:N0}");
         }
-        var priority = spills.Any(s => s.WritesToTempDb >= 1000) ? FindingPriority.High : context.Priority;
+        var priority = spills.Any(s => s.WritesToTempDb >= context.Limits.HighWrites) ? FindingPriority.High : context.Priority;
         var source = string.Join(", ", spills.Select(s => s.Element).Distinct());
         return new(context, FindingKind.Spill, priority, MetricReliability.DirectlyReported,
             "Spill to tempdb", details.Count == 0 ? "ShowPlan reports a spill without volume details." : string.Join(" · ", details),
@@ -108,11 +126,11 @@ public static class DiagnosticEngine
             var peak = row.Operator.Counters.Where(c => c.Thread > 0).MaxBy(counter)!;
             return $"{label} {factor:G4}× mean (thread {peak.Thread}, {counter(peak):N0})";
         }
-        if (m.RowSkew.Value >= 1.5 && m.Rows.Value >= 1000)
+        if (m.RowSkew.Value >= context.Limits.SkewFactor && m.Rows.Value >= context.Limits.SkewRows)
             dimensions.Add(Describe("Output rows", m.RowSkew.Value, c => c.Rows));
-        if (m.CpuSkew.Value >= 1.5 && row.Operator.Counters.Any(c => c.Thread > 0 && c.CpuMs >= 100))
+        if (m.CpuSkew.Value >= context.Limits.SkewFactor && row.Operator.Counters.Any(c => c.Thread > 0 && c.CpuMs >= context.Limits.SkewMs))
             dimensions.Add(Describe("Reported CPU ms", m.CpuSkew.Value, c => c.CpuMs));
-        if (m.ElapsedSkew.Value >= 1.5 && row.Operator.Counters.Any(c => c.Thread > 0 && c.ElapsedMs >= 100))
+        if (m.ElapsedSkew.Value >= context.Limits.SkewFactor && row.Operator.Counters.Any(c => c.Thread > 0 && c.ElapsedMs >= context.Limits.SkewMs))
             dimensions.Add(Describe("Reported elapsed ms", m.ElapsedSkew.Value, c => c.ElapsedMs));
         if (dimensions.Count == 0) return null;
         return new(context, FindingKind.WorkerSkew, context.Priority, MetricReliability.Derived,

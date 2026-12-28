@@ -11,9 +11,10 @@ namespace SqlPlanAnalyser.Wpf;
 
 public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : ObservableObject
 {
-    [ObservableProperty] private string status = "Open a .sqlplan file to inspect its statements.";
+    [ObservableProperty] private string status = "Open a .sqlplan or .xml file, or paste a copied XML plan.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
+    public string Summary => StatementDetails.Describe(Statement, AllRows);
     [ObservableProperty] private PlanLayout? layout;
     [ObservableProperty] private bool vertical;
     private readonly SubtreeFolding folding = new();
@@ -25,12 +26,12 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     public string GraphCount => Layout == null ? "" : $"{Layout.Nodes.Count:N0} visible";
     [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
     [ObservableProperty] private IReadOnlyList<RankedOperator> ranking = [];
-    [ObservableProperty] private RankingMetric rankBy = RankingMetric.Choices[0];
+    [ObservableProperty] private RankingMetric rankBy = RankingMetric.ReportedTimes[0];
     [ObservableProperty] private OperatorFilter filter = OperatorFilter.Choices[0];
     [ObservableProperty] private string search = "";
     [ObservableProperty] private bool availableOnly;
     [ObservableProperty] private string resultCount = "No operators";
-    public IReadOnlyList<RankingMetric> Metrics => RankingMetric.Choices;
+    public IReadOnlyList<RankingMetric> Metrics => RankingMetric.ReportedTimes;
     public IReadOnlyList<OperatorFilter> Filters => OperatorFilter.Choices;
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
@@ -39,14 +40,15 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private string operatorXml = "";
 
     [RelayCommand(IncludeCancelCommand = true)]
-    private async Task OpenAsync(CancellationToken token)
+    private async Task OpenAsync(string? mode, CancellationToken token)
     {
-        var path = picker.ChooseFile();
+        var paste = mode == "Paste";
+        var path = paste ? "Clipboard XML" : picker.ChooseFile();
         if (path == null) return;
         Status = "Reading " + path;
         try
         {
-            var plan = await source.LoadAsync(path, token);
+            var plan = paste ? await source.LoadClipboardAsync(token) : await source.LoadAsync(path, token);
             token.ThrowIfCancellationRequested();
             Statements = plan.Statements;
             Statement = Statements[0];
@@ -56,7 +58,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         {
             Status = "Open cancelled. Previous plan retained.";
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or XmlException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or XmlException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
         {
             Status = $"Cannot open {path} — {ex.Message}";
         }
@@ -64,9 +66,11 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
 
     partial void OnStatementChanged(PlanStatement? value)
     {
+        CheckFindingsCommand.Cancel();
         SelectedRow = null;
         folding.Clear();
         AllRows = [];
+        OnPropertyChanged(nameof(Summary));
         Findings = [];
         FindingStatus = value == null ? "Select a statement." : "Checking this statement…";
         Ranking = [];
@@ -181,25 +185,51 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         if (current == null) return;
         try
         {
-            var (analysis, diagnostics) = await Task.Run(() =>
-            {
-                var rows = ResourceAnalyser.AnalyseStatement(current, token);
-                return (rows, DiagnosticEngine.Evaluate(current, rows, token));
-            }, token);
+            var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
             AllRows = analysis;
-            Findings = diagnostics;
-            FindingStatus = diagnostics.Count > 0 ? "All operators · highest priority first"
-                : "No findings met the review thresholds.";
-            if (!analysis.Any(r => r.Operator.Counters.Count > 0))
-                FindingStatus += " No runtime counters. Only XML warnings and conversions can be checked.";
+            OnPropertyChanged(nameof(Summary));
+
             Rows = new(analysis.ToList());
             RefreshOperators();
             UpdateFolding();
+            await CheckFindingsCommand.ExecuteAsync(null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // A newer statement selection superseded this result.
+        }
+    }
+
+    public DiagnosticThresholds Thresholds { get; private set; } = DiagnosticThresholds.Default;
+
+    public void ApplyThresholds(DiagnosticThresholds settings)
+    {
+        settings.Validate();
+        Thresholds = settings;
+        if (Statement != null) CheckFindingsCommand.Execute(null);
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task CheckFindingsAsync(CancellationToken token)
+    {
+        if (Statement is not { } current) return;
+        var rows = AllRows;
+        var settings = Thresholds;
+        FindingStatus = "Checking this statement…";
+        try
+        {
+            var results = await Task.Run(() => DiagnosticEngine.Evaluate(current, rows, token, thresholds: settings), token);
+            if (token.IsCancellationRequested || rows != AllRows || current != Statement || settings != Thresholds) return;
+            Findings = results;
+            FindingStatus = results.Count > 0 ? "All operators · highest priority first"
+                : "No findings met the review thresholds.";
+            if (!rows.Any(r => r.Operator.Counters.Count > 0))
+                FindingStatus += " No runtime counters. Checks are limited to available plan evidence.";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer statement or threshold change superseded this check.
         }
     }
 
@@ -239,6 +269,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
             var value = metric.Value switch
             {
                 null => "—",
+                var time when unit == " ms" => DurationConverter.Format(Convert.ToDouble(time)),
                 long count => $"{count:N0}{unit}",
                 var number => $"{number:G6}{unit}"
             };
@@ -285,8 +316,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         Add("Index", op.Index);
         Add("Parallel", op.Parallel);
         Add("Query DOP", op.Query?.DegreeOfParallelism);
-        Add("Query CPU (ms)", op.Query?.CpuMs);
-        Add("Query elapsed (ms)", op.Query?.ElapsedMs);
+        Add("Query CPU", DurationConverter.Format(op.Query?.CpuMs));
+        Add("Query elapsed", DurationConverter.Format(op.Query?.ElapsedMs));
         Add("ExclusiveProfileTimeActive", op.Query?.ExclusiveProfileTimeActive);
         Add("Estimated mode", op.EstimatedMode);
         Add("Estimated rows read", op.EstimatedRowsRead);

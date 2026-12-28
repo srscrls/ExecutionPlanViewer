@@ -78,9 +78,9 @@ public static class TimingAnalyser
             if (op.Parallel != false || op.Physical == "Parallelism")
                 return $"{node} is parallel or lacks explicit serial evidence.";
             if (op.Counters.Count != 1 || op.Counters[0].Thread != 0)
-                return $"{node} requires exactly one runtime record on thread 0.";
+                return $"{node} requires exactly one runtime record on thread 0. Incomplete serial coverage prevents attribution across this query.";
             if (op.Counters[0].Executions != 1)
-                return $"{node} requires exactly one reported execution.";
+                return $"{node} requires exactly one reported execution. Repeated or missing executions prevent attribution across this query.";
             if (op.Counters[0].ExecutionMode is not ("Row" or "Batch"))
                 return $"{node} has missing or unknown actual execution mode.";
         }

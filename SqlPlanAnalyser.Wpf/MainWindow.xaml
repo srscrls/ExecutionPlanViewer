@@ -6,6 +6,7 @@
  Title="SqlPlanAnalyser" Width="1400" Height="820" MinWidth="950" MinHeight="640"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
  <Window.Resources>
+  <local:DurationConverter x:Key="Duration"/>
   <DataTemplate x:Key="MetricCell">
    <Border Background="Transparent" Padding="6,0" ToolTipService.ShowDuration="30000">
     <Border.ToolTip>
@@ -20,12 +21,26 @@
     </Border.ToolTip>
     <DockPanel VerticalAlignment="Center">
      <Border x:Name="Badge" DockPanel.Dock="Right" CornerRadius="4" Background="#E6EAF0" Width="21" Margin="7,0,0,0">
-      <TextBlock x:Name="Code" Text="?" Foreground="#37465C" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+      <TextBlock x:Name="Code" Text="" Foreground="#37465C" FontWeight="SemiBold" HorizontalAlignment="Center"/>
      </Border>
-     <TextBlock Text="{Binding Value, StringFormat={}{0:G6}, TargetNullValue=—}" TextAlignment="Right"/>
+     <TextBlock TextAlignment="Right">
+      <TextBlock.Style>
+       <Style TargetType="TextBlock">
+        <Setter Property="Text" Value="{Binding Value, StringFormat={}{0:G6}, TargetNullValue=—}"/>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="Time">
+          <Setter Property="Text" Value="{Binding Value, Converter={StaticResource Duration}}"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </TextBlock.Style>
+     </TextBlock>
     </DockPanel>
    </Border>
    <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding Reliability}" Value="Unavailable">
+     <Setter TargetName="Badge" Property="Visibility" Value="Collapsed"/>
+    </DataTrigger>
     <DataTrigger Binding="{Binding Reliability}" Value="DirectlyReported">
      <Setter TargetName="Code" Property="Text" Value="R"/>
      <Setter TargetName="Badge" Property="Background" Value="#D1F4E6"/>
@@ -45,6 +60,17 @@
   <DockPanel DockPanel.Dock="Top" Background="#162E48" LastChildFill="False">
    <TextBlock Text="SqlPlanAnalyser" Foreground="White" FontWeight="SemiBold" FontSize="20" Margin="20,14"/>
    <Button Content="_Open plan…" Command="{Binding OpenCommand}" Background="#B6EFE7" BorderThickness="0" Padding="18,6" Margin="10"/>
+   <Button Content="_Paste XML" Command="{Binding OpenCommand}" CommandParameter="Paste" Padding="12,4" Margin="0,10,10,10" ToolTip="Open a complete ShowPlanXML document from the clipboard"/>
+   <Button Content="_Batch timings…" Click="ShowTimings" Padding="12,4" Margin="0,10,10,10">
+    <Button.Style>
+     <Style TargetType="Button">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding Statement}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </Button.Style>
+   </Button>
+   <Button DockPanel.Dock="Right" Content="_Thresholds…" Click="EditThresholds" Padding="14,4" Margin="16,10"/>
    <Button Content="Cancel" Command="{Binding OpenCancelCommand}" Padding="12,4" Margin="0,10"/>
   </DockPanel>
   <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="18,10" TextWrapping="Wrap"/>
@@ -85,7 +111,7 @@
    <DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="Rank and colour by" FontWeight="SemiBold" Margin="0,6,0,8"/>
     <ComboBox x:Name="RankMetric" DockPanel.Dock="Top" Padding="7" Margin="0,0,0,8"
-              ItemsSource="{Binding Metrics}" DisplayMemberPath="Name" SelectedItem="{Binding RankBy}"
+              ItemsSource="{Binding Metrics}" DisplayMemberPath="DisplayName" SelectedItem="{Binding RankBy}"
               AutomationProperties.Name="Ranking metric"/>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
@@ -111,7 +137,7 @@
         <TextBlock Grid.Column="1" Text="{Binding Row.Operator.Physical, TargetNullValue=Unknown}"
                    TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
         <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
-         <ContentPresenter DockPanel.Dock="Right" Content="{Binding Metric}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter DockPanel.Dock="Right" Tag="Time" Content="{Binding Metric}" ContentTemplate="{StaticResource MetricCell}"/>
          <TextBlock Text="{Binding Row.Operator.NodeId, StringFormat=Node {0}, TargetNullValue=No ID}" FontSize="12"/>
          <TextBlock Text="{Binding Row.Operator.Table}" Margin="6,0,0,0" FontSize="12" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
@@ -172,7 +198,7 @@
     <DockPanel Grid.Row="2">
     <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold" Text="{Binding ResultCount}"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
-               Text="Time in ms    ·    R  Reported     D  Derived     E  Estimated     ?  Unavailable    ·    Hover for details"/>
+               Text="R  Reported    D  Derived    E  Estimated    —  Unavailable    ·    Hover for the reason"/>
     <DataGrid x:Name="OperatorGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" FrozenColumnCount="2"
               IsSynchronizedWithCurrentItem="False"
               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
@@ -267,6 +293,10 @@
        </ListBox.ItemTemplate>
       </ListBox>
      </DockPanel>
+    </TabItem>
+    <TabItem Header="Statement" x:Name="StatementTab" Padding="7,6">
+     <TextBox Text="{Binding Summary, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Padding="12" TextWrapping="Wrap"
+              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
     </TabItem>
    </TabControl>
   </Grid>

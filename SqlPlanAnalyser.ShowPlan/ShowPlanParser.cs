@@ -7,12 +7,27 @@ namespace SqlPlanAnalyser.ShowPlan;
 
 public static class ShowPlanParser
 {
+    private static XmlReaderSettings Settings() => new()
+    {
+        Async = true, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null
+    };
+
     public static async Task<ExecutionPlan> ParseAsync(Stream input, CancellationToken token = default)
     {
-        using var reader = XmlReader.Create(input, new XmlReaderSettings
-        {
-            Async = true, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null
-        });
+        using var reader = XmlReader.Create(input, Settings());
+        return await ReadAsync(reader, token).ConfigureAwait(false);
+    }
+
+    public static async Task<ExecutionPlan> ParseTextAsync(string xml, CancellationToken token = default)
+    {
+        // Clipboard text is already decoded, even when its declaration says UTF-16.
+        using var text = new StringReader(xml.TrimStart('\uFEFF', ' ', '\t', '\r', '\n'));
+        using var reader = XmlReader.Create(text, Settings());
+        return await ReadAsync(reader, token).ConfigureAwait(false);
+    }
+
+    private static async Task<ExecutionPlan> ReadAsync(XmlReader reader, CancellationToken token)
+    {
         var root = await XElement.LoadAsync(reader, LoadOptions.None, token).ConfigureAwait(false);
         if (root.Name.LocalName != "ShowPlanXML")
             throw new InvalidDataException("Expected a SQL Server ShowPlanXML document.");
@@ -41,6 +56,15 @@ public static class ShowPlanParser
                         query = new QueryStatistics(Int(element, "DegreeOfParallelism"), Long(stats, "CpuTime"),
                             Long(stats, "ElapsedTime"), grant == null ? null : Attributes(grant), Flag(element, "ExclusiveProfileTimeActive"))
                         {
+                            CompileCpuMs = Long(element, "CompileCPU"),
+                            CompileElapsedMs = Long(element, "CompileTime"),
+                            UdfCpuMs = Long(stats, "UdfCpuTime"),
+                            UdfElapsedMs = Long(stats, "UdfElapsedTime"),
+                            Waits = Child(element, "WaitStats")?.Elements(element.Name.Namespace + "Wait")
+                                .Select(w => new PlanWait(Attr(w, "WaitType"), Long(w, "WaitTimeMs"), Long(w, "WaitCount")))
+                                .ToArray() ?? [],
+                            MissingIndexes = ReadMissingIndexes(element).ToArray(),
+                            Grant = ReadGrant(element, grant),
                             Evidence = ReadEvidence(element.Elements(element.Name.Namespace + "Warnings").Elements())
                         };
                         queries.Add(query);
@@ -58,7 +82,12 @@ public static class ShowPlanParser
                 }
                 statements.Add(new(batchNumber, ++ordinal, Int(statement, "StatementId"),
                     Attr(statement, "StatementType") ?? statement.Name.LocalName,
-                    Attr(statement, "StatementText"), operators, queries));
+                    Attr(statement, "StatementText"), operators, queries)
+                {
+                    Optimisation = Attr(statement, "StatementOptmLevel"),
+                    EarlyAbort = Attr(statement, "StatementOptmEarlyAbortReason"),
+                    RetrievedFromCache = Flag(statement, "RetrievedFromCache")
+                });
             }
         }
         if (statements.Count == 0) throw new InvalidDataException("No ShowPlan statements found.");
@@ -86,6 +115,9 @@ public static class ShowPlanParser
         return new()
         {
             Evidence = ReadEvidence(local),
+            Lookup = local.Any(e => e.Name.LocalName == "IndexScan" && Flag(e, "Lookup") == true),
+            HasResidualPredicate = local.Any(e => e.Name.LocalName is "Residual" or "ProbeResidual" ||
+                (e.Name.LocalName == "Predicate" && e.Parent?.Name.LocalName is "IndexScan" or "TableScan")),
             Query = query, Parent = parent, NodeId = Int(node, "NodeId"),
             Physical = Attr(node, "PhysicalOp"), Logical = Attr(node, "LogicalOp"),
             Database = Attr(obj, "Database"), Schema = Attr(obj, "Schema"),
@@ -109,6 +141,34 @@ public static class ShowPlanParser
                 (e.Name.LocalName == "Convert" && Flag(e, "Implicit") == true)).Select(e => e.ToString()).ToArray(),
             ReadXml = () => node.ToString()
         };
+    }
+
+    private static GrantEvidence? ReadGrant(XElement query, XElement? grant)
+    {
+        var warning = Child(query, "Warnings")?.Elements(query.Name.Namespace + "MemoryGrantWarning")
+            .FirstOrDefault(e => Attr(e, "GrantWarningKind") == "Excessive Grant");
+        if (grant == null && warning == null) return null;
+        long? Value(string name) => Long(grant, name) ?? Long(warning, name);
+        return new(Value("RequestedMemory"), Value("GrantedMemory"), Value("MaxUsedMemory"), warning != null);
+    }
+
+    private static IEnumerable<MissingIndexEvidence> ReadMissingIndexes(XElement query)
+    {
+        var ns = query.Name.Namespace;
+        if (Child(query, "MissingIndexes") is not { } indexes) yield break;
+        foreach (var group in indexes.Elements(ns + "MissingIndexGroup"))
+        {
+            if (Number(group, "Impact") is not double impact || impact is < 0 or > 100) continue;
+            foreach (var index in group.Elements(ns + "MissingIndex"))
+            {
+                if (Attr(index, "Table") is not { Length: > 0 } table) continue;
+                var name = string.Join(".", new[] { Attr(index, "Database"), Attr(index, "Schema"), table }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
+                var columns = index.Elements(ns + "ColumnGroup").Select(g =>
+                    $"{Attr(g, "Usage")} {string.Join(", ", g.Elements(ns + "Column").Select(c => Attr(c, "Name")))}").ToArray();
+                yield return new(name, impact, columns);
+            }
+        }
     }
 
     private static PlanEvidence ReadEvidence(IEnumerable<XElement> elements)

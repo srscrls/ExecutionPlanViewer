@@ -2,6 +2,8 @@ namespace SqlPlanAnalyser.Core;
 
 public sealed class PlanOperator
 {
+    public bool Lookup { get; init; }
+    public bool HasResidualPredicate { get; init; }
     public PlanEvidence Evidence { get; init; } = PlanEvidence.Empty;
     public QueryStatistics? Query { get; init; }
     public int? NodeId { get; init; }

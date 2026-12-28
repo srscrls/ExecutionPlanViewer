@@ -47,8 +47,9 @@ public partial class MainWindow : Window
                 Graph.SetLayout(model.Layout);
                 Minimap.SetLayout(model.Layout);
             }
+            if (args.PropertyName == nameof(model.Findings)) Graph.SetFindings(model.Findings);
             if (args.PropertyName == nameof(model.AllRows)) Graph.SetWeights(model.AllRows);
-            if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.RankBy.Name);
+            if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.RankBy.DisplayName);
             if (args.PropertyName == nameof(model.SelectedRow))
             {
                 Graph.Select(model.SelectedRow?.Operator);
@@ -69,6 +70,24 @@ public partial class MainWindow : Window
     private void ZoomOut(object sender, RoutedEventArgs e) => Graph.Zoom(.8);
     private void FitPlan(object sender, RoutedEventArgs e) => Graph.Fit();
     private void LocateNode(object sender, RoutedEventArgs e) => Graph.FocusSelection();
+
+    private void ShowTimings(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel model || model.Statements.Count == 0) return;
+        var dialog = new TimingsWindow(model.Statements) { Owner = this };
+        if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
+        {
+            model.Statement = dialog.SelectedStatement;
+            StatementTab.IsSelected = true;
+        }
+    }
+
+    private void EditThresholds(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel model) return;
+        var dialog = new ThresholdWindow(model.Thresholds) { Owner = this };
+        if (dialog.ShowDialog() == true) model.ApplyThresholds(dialog.Result);
+    }
 
     private void LocateFinding(object sender, RoutedEventArgs e)
     {

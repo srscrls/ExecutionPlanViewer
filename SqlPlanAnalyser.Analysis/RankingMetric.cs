@@ -3,6 +3,12 @@ namespace SqlPlanAnalyser.Analysis;
 public sealed class RankingMetric
 {
     public string Name { get; }
+    public string DisplayName => Name.Replace(" (ms)", "");
+    public static IReadOnlyList<RankingMetric> ReportedTimes { get; } =
+    [
+        Create("Reported CPU (ms)", r => r.Timing.Cpu.ReportedMs),
+        Create("Reported elapsed (ms)", r => r.Timing.Elapsed.ReportedMs)
+    ];
     private readonly Func<OperatorAnalysis, RankedOperator> project;
 
     private RankingMetric(string name, Func<OperatorAnalysis, RankedOperator> project)
@@ -25,8 +31,7 @@ public sealed class RankingMetric
         Create("Self elapsed (ms)", r => r.Timing.Elapsed.SelfMs),
         Create("Subtree CPU (ms)", r => r.Timing.Cpu.SubtreeMs),
         Create("Subtree elapsed (ms)", r => r.Timing.Elapsed.SubtreeMs),
-        Create("Reported CPU (ms)", r => r.Timing.Cpu.ReportedMs),
-        Create("Reported elapsed (ms)", r => r.Timing.Elapsed.ReportedMs),
+        .. ReportedTimes,
         Create("Statement CPU share (%)", r => r.Resources.StatementCpuPercent),
         Create("Logical reads", r => r.Resources.LogicalReads),
         Create("Physical reads", r => r.Resources.PhysicalReads),

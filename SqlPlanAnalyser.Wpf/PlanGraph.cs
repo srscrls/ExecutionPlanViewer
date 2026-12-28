@@ -82,6 +82,15 @@ public sealed class PlanGraph : FrameworkElement
         Fit();
     }
 
+    private Dictionary<PlanOperator, DiagnosticFinding[]> findings = [];
+
+    public void SetFindings(IEnumerable<DiagnosticFinding> results)
+    {
+        findings = results.Where(f => f.Context.Row != null).GroupBy(f => f.Context.Row!.Operator)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        InvalidateVisual();
+    }
+
     public void SetWeights(IEnumerable<OperatorAnalysis> rows)
     {
         weights.Clear();
@@ -130,7 +139,7 @@ public sealed class PlanGraph : FrameworkElement
             MetricReliability.DirectlyReported => "R",
             MetricReliability.Derived => "D",
             MetricReliability.Estimated => "E",
-            _ => "?"
+            _ => "Unavailable"
         };
     }
 
@@ -271,7 +280,9 @@ public sealed class PlanGraph : FrameworkElement
             Metric<double> ratio => ratio.UnavailableReason ?? ratio.Provenance,
             _ => "Click to clear filters and select this operator."
         };
-        ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}   {Value(rank)?.ToString("G6") ?? "—"}  {Mark(rank)}\n{explanation}";
+        ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}   {DurationConverter.Format(Value(rank))}  {Mark(rank)}\n{explanation}";
+        if (findings.TryGetValue(op, out var alerts))
+            ToolTip += "\n" + string.Join("\n", alerts.Select(f => $"{f.Priority} · {f.Title}"));
         if (op.Children.Count > 0)
             ToolTip += node.HiddenCount > 0 ? $"\nDouble-click to expand {node.HiddenCount} hidden operators." : "\nDouble-click to collapse inputs.";
         base.OnToolTipOpening(e);
@@ -320,6 +331,7 @@ public sealed class PlanGraph : FrameworkElement
             var value = Value(rank);
             var heat = HeatBrush(value);
             if (rank == null) dc.PushOpacity(.32);
+            var alerts = findings.GetValueOrDefault(node.Operator);
             var pen = node.Operator == selected ? highlight : outline;
             if (node.HiddenCount > 0)
                 dc.DrawRoundedRectangle(Muted, null, new Rect(b.X + 6, b.Y + 6, b.Width, b.Height), 8, 8);
@@ -335,8 +347,8 @@ public sealed class PlanGraph : FrameworkElement
                 bool compact = scale < .78;
                 var prefix = node.HiddenCount == 0 ? "" : $"+{node.HiddenCount}  ";
                 Label(dc, $"{prefix}#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
-                    compact ? 20 : 14, Ink, true, dpi);
-                var text = rank == null ? "Filtered" : value == null ? "—  ?" : $"{value:G6}   {Mark(rank)}";
+                    compact ? 20 : 14, Ink, true, dpi, b.Width - (alerts == null ? 26 : 70));
+                var text = rank == null ? "Filtered" : value == null ? "—" : $"{DurationConverter.Format(value)}   {Mark(rank)}";
                 Label(dc, text, x, b.Y + (compact ? 37 : 44), compact ? 23 : 18, Ink, true, dpi);
                 Label(dc, metricName, x, b.Y + 68, compact ? 17 : 12, Muted, false, dpi);
                 if (!compact)
@@ -345,12 +357,25 @@ public sealed class PlanGraph : FrameworkElement
                     if (rank != null)
                     {
                         var cpu = rank.Row.Timing.Cpu;
-                        Label(dc, $"CPU ms   Self {cpu.SelfMs.Value?.ToString() ?? "—"}   Tree {cpu.SubtreeMs.Value?.ToString() ?? "—"}",
+                        Label(dc, $"CPU   Self {DurationConverter.Format(cpu.SelfMs.Value)}   Tree {DurationConverter.Format(cpu.SubtreeMs.Value)}",
                             x, b.Y + 86, 11, Muted, false, dpi);
                     }
                 }
             }
             if (rank == null) dc.Pop();
+            if (alerts != null)
+            {
+                var brush = alerts[0].Priority switch
+                {
+                    FindingPriority.High => Brushes.Firebrick,
+                    FindingPriority.Review => Brushes.DarkGoldenrod,
+                    _ => Brushes.SteelBlue
+                };
+                var right = rect.Right - 6;
+                dc.DrawRoundedRectangle(brush, null, new Rect(right - 40, b.Y + 5, 40, 20), 6, 6);
+                if (scale >= .4)
+                    Label(dc, $"! {alerts.Length}", right - 34, b.Y + 6, 14, Brushes.White, true, dpi, 33);
+            }
         }
         dc.Pop();
     }
