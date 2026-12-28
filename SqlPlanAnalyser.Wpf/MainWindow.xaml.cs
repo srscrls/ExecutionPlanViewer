@@ -12,6 +12,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureColumns();
+        Graph.NodeClicked += model.SelectNode;
+        Graph.ZoomChanged += scale => ZoomLabel.Text = scale < .01 ? $"{scale:P2}" : $"{scale:P0}";
         RankList.SelectionChanged += (_, _) =>
         {
             if (RankList.SelectedItem is RankedOperator selected)
@@ -28,6 +30,9 @@ public partial class MainWindow : Window
         // AvalonEdit's Text property is not a dependency property.
         model.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(model.Layout)) Graph.SetLayout(model.Layout);
+            if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.RankBy.Name);
+            if (args.PropertyName == nameof(model.SelectedRow)) Graph.Select(model.SelectedRow?.Operator);
             if (args.PropertyName == nameof(model.OperatorXml)) XmlEditor.Text = model.OperatorXml;
             if (args.PropertyName == nameof(model.SelectedRank))
                 Dispatcher.InvokeAsync(() =>
@@ -38,6 +43,11 @@ public partial class MainWindow : Window
         };
         DataContext = model;
     }
+
+    private void ZoomIn(object sender, RoutedEventArgs e) => Graph.Zoom(1.25);
+    private void ZoomOut(object sender, RoutedEventArgs e) => Graph.Zoom(.8);
+    private void FitPlan(object sender, RoutedEventArgs e) => Graph.Fit();
+    private void LocateNode(object sender, RoutedEventArgs e) => Graph.FocusSelection();
 
     private void ConfigureColumns()
     {

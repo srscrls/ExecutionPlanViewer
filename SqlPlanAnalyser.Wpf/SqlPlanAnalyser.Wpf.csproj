@@ -4,6 +4,7 @@
     <ProjectReference Include="..\SqlPlanAnalyser.Core\SqlPlanAnalyser.Core.csproj" />
     <ProjectReference Include="..\SqlPlanAnalyser.Infrastructure\SqlPlanAnalyser.Infrastructure.csproj" />
     <ProjectReference Include="..\SqlPlanAnalyser.Analysis\SqlPlanAnalyser.Analysis.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Visualisation\SqlPlanAnalyser.Visualisation.csproj" />
   </ItemGroup>
 
   <ItemGroup>

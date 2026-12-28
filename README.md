@@ -34,8 +34,17 @@ Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The
 - Selecting an entry in either view brings it into view in the other and updates Properties and XML. Grid sorting is independent of rank order. A selection survives filtering when it still matches. If no operators match, both details tabs clear.
 - **Columns** offers timing and resource presets, grouped checkboxes and **Show all columns**. Node ID and physical operator remain pinned. Drag headers to rearrange optional columns and drag the panel dividers to resize. Column choices last for this window session.
 
+## Navigate the graphical plan
+
+The graph above the grid shows the entire selected statement. Arrows point from inputs to consumers. The default layout flows right to left. **Vertical** places inputs below their consumers. Drag the divider above the grid to resize the graph.
+
+- Drag anywhere on the graph to pan. Roll the mouse wheel to zoom around the pointer or use **−** and **+** to zoom around the centre. **Fit** restores the overview and keeps it fitted when resizing. **Locate** centres the selected operator at 100%.
+- Select a node, list entry or grid row to highlight the same operator in all three views. A blue outline marks the selection. Filtered operators stay dimmed for context. Clicking one clears filters and selects it. Node identity is independent of the displayed ID.
+- **Rank and colour by** controls both the list and the graph. Colours show the metric relative to the largest matching value, from teal at zero to red at the maximum. Grey means unavailable. High values alone do not imply an inefficient operator. Hover for the metric source or unavailable reason. Choose estimated rows or cost for an estimated plan.
+- Zoom in for operator and object names, metric values, reliability codes and self/subtree CPU. At low zoom, colour blocks replace text. Below 3%, nearby nodes share a three-pixel cell. The selected operator takes priority, then the highest ranked node. Zoom in to distinguish individual nodes.
+
 ## Scope
 
 The parser reads a complete XML tree in memory. Operator XML preserves the source elements and attributes with regenerated formatting. Typed fields cover common ShowPlan structures and the first local Object. Consult XML for other details. See [capture validation](VALIDATION.md) for tested SQL Server builds and [timing semantics](TIMING.md) for interpretation limits.
 
-Core holds the data model. ShowPlan reads XML. Wpf provides the MVVM interface. The test suite covers parsing, timing and resource calculations. Analysis provides serial, batch, mixed-mode and parallel metrics with provenance and unavailable reasons. Visualisation is reserved for the [roadmap](ROADMAP.md). Infrastructure owns the Windows picker, file access and SqlClient for future connections. The WPF startup code injects IPlanPicker and IPlanSource defined in Core. The explicit Microsoft.Bcl.Cryptography reference overrides a transitive version flagged by NuGet (NU1903).
+Core holds the data model. ShowPlan reads XML. Wpf provides the MVVM interface and one DrawingVisual for the plan. Analysis provides serial, batch, mixed-mode and parallel metrics with provenance and unavailable reasons. Visualisation handles layout, bounds, viewport transforms, hit testing and culling without WPF. The renderer checks node and line bounds on each redraw and only draws those intersecting the padded viewport. Infrastructure owns the Windows picker, file access and SqlClient for future connections. The WPF startup code injects IPlanPicker and IPlanSource defined in Core. The explicit Microsoft.Bcl.Cryptography reference overrides a transitive version flagged by NuGet (NU1903).

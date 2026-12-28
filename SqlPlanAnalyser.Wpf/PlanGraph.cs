@@ -1,0 +1,353 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using SqlPlanAnalyser.Analysis;
+using SqlPlanAnalyser.Core;
+using SqlPlanAnalyser.Visualisation;
+
+namespace SqlPlanAnalyser.Wpf;
+
+public sealed class PlanGraph : FrameworkElement
+{
+    private readonly DrawingVisual layer = new();
+    private readonly PlanViewport camera = new();
+    private readonly Dictionary<PlanOperator, RankedOperator> matches = [];
+    private readonly Dictionary<(int X, int Y), PlanNode> overview = [];
+    private const double OverviewScale = .03;
+    private const int CellSize = 3;
+    private PlanLayout? graph;
+    private PlanOperator? selected;
+    private double maximum;
+    private string metricName = "";
+    private bool fitted = true;
+    private Point pressed, last;
+    private bool dragging;
+
+    public event Action<PlanOperator>? NodeClicked;
+    public event Action<double>? ZoomChanged;
+
+    private static readonly Brush Ink = Paint(25, 49, 71);
+    private static readonly Brush Muted = Paint(78, 101, 120);
+    private static readonly Brush BackgroundBrush = Paint(246, 249, 252);
+    private static readonly Brush Unknown = Paint(203, 213, 224);
+    private static readonly Brush[] Heat =
+    [
+        Paint(109, 207, 190), Paint(175, 219, 157), Paint(250, 217, 113),
+        Paint(255, 169, 91), Paint(244, 107, 83)
+    ];
+    private static readonly Typeface Regular = new("Segoe UI");
+    private static readonly Typeface Bold = new("Segoe UI Semibold");
+
+    private static Brush Paint(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    public PlanGraph()
+    {
+        ClipToBounds = true;
+        Focusable = true;
+        Cursor = Cursors.Hand;
+        ToolTip = "Execution plan";
+        AddVisualChild(layer);
+    }
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? layer : throw new ArgumentOutOfRangeException(nameof(index));
+
+    public void SetLayout(PlanLayout? layout)
+    {
+        graph = layout;
+        Fit();
+    }
+
+    public void SetMetrics(IEnumerable<RankedOperator> ranking, string name)
+    {
+        matches.Clear();
+        metricName = name;
+        maximum = 0;
+        foreach (var entry in ranking)
+        {
+            matches.Add(entry.Row.Operator, entry);
+            maximum = Math.Max(maximum, Value(entry) ?? 0);
+        }
+        InvalidateVisual();
+    }
+
+    private static double? Value(RankedOperator? rank) => rank?.Metric switch
+    {
+        Metric<long> count => count.Value,
+        Metric<double> ratio => ratio.Value,
+        _ => null
+    };
+
+    private static string Mark(RankedOperator? rank)
+    {
+        var reliability = rank?.Metric switch
+        {
+            Metric<long> count => count.Reliability,
+            Metric<double> ratio => ratio.Reliability,
+            _ => MetricReliability.Unavailable
+        };
+        return reliability switch
+        {
+            MetricReliability.DirectlyReported => "R",
+            MetricReliability.Derived => "D",
+            MetricReliability.Estimated => "E",
+            _ => "?"
+        };
+    }
+
+    public void Select(PlanOperator? op)
+    {
+        var firstSelection = selected == null;
+        selected = op;
+        if (op != null && graph?.Find(op) is { } node && ActualWidth > 0)
+        {
+            var view = camera.VisibleArea(ActualWidth, ActualHeight);
+            var b = node.Bounds;
+            if (!view.Contains(b.X, b.Y) || !view.Contains(b.Right, b.Bottom) || (!firstSelection && camera.Scale < .45))
+                FocusSelection();
+        }
+        InvalidateVisual();
+    }
+
+    public void FocusSelection()
+    {
+        if (selected == null || graph?.Find(selected) is not { } node) return;
+        fitted = false;
+        camera.ZoomAt(0, 0, 1 / camera.Scale);
+        camera.Center(node.Bounds, ActualWidth, ActualHeight);
+        UpdateView();
+    }
+
+    public void Fit()
+    {
+        fitted = true;
+        if (graph != null) camera.Fit(graph.Bounds, ActualWidth, ActualHeight);
+        UpdateView();
+    }
+
+    private void UpdateView()
+    {
+        ZoomChanged?.Invoke(camera.Scale);
+        InvalidateVisual();
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    {
+        base.OnRenderSizeChanged(info);
+        if (fitted) Fit();
+    }
+
+    public void Zoom(double factor) => Zoom(new Point(ActualWidth / 2, ActualHeight / 2), factor);
+
+    private void Zoom(Point anchor, double factor)
+    {
+        fitted = false;
+        camera.ZoomAt(anchor.X, anchor.Y, factor);
+        UpdateView();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        Zoom(e.GetPosition(this), Math.Pow(1.2, e.Delta / 120d));
+        e.Handled = true;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        Focus();
+        pressed = last = e.GetPosition(this);
+        dragging = false;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!IsMouseCaptured) return;
+        var point = e.GetPosition(this);
+        if (!dragging && (point - pressed).Length < SystemParameters.MinimumHorizontalDragDistance) return;
+        dragging = true;
+        fitted = false;
+        Cursor = Cursors.SizeAll;
+        camera.Pan(point.X - last.X, point.Y - last.Y);
+        last = point;
+        InvalidateVisual();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        Cursor = Cursors.Hand;
+        base.OnLostMouseCapture(e);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (!IsMouseCaptured) return;
+        ReleaseMouseCapture();
+        if (!dragging) SelectAt(e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    private PlanNode? NodeAt(Point point)
+    {
+        if (camera.Scale < OverviewScale && overview.TryGetValue(Cell(point.X, point.Y), out var node))
+            return node;
+        return graph?.HitTest(camera.WorldX(point.X), camera.WorldY(point.Y));
+    }
+
+    public void SelectAt(Point point)
+    {
+        if (NodeAt(point) is { } node) NodeClicked?.Invoke(node.Operator);
+    }
+
+    protected override void OnToolTipOpening(ToolTipEventArgs e)
+    {
+        if (IsMouseCaptured || NodeAt(Mouse.GetPosition(this)) is not { } node)
+        {
+            e.Handled = true;
+            return;
+        }
+        var op = node.Operator;
+        var rank = matches.GetValueOrDefault(op);
+        var explanation = rank?.Metric switch
+        {
+            Metric<long> count => count.UnavailableReason ?? count.Provenance,
+            Metric<double> ratio => ratio.UnavailableReason ?? ratio.Provenance,
+            _ => "Click to clear filters and select this operator."
+        };
+        ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}   {Value(rank)?.ToString("G6") ?? "—"}  {Mark(rank)}\n{explanation}";
+        base.OnToolTipOpening(e);
+    }
+
+    protected override void OnRender(DrawingContext background)
+    {
+        background.DrawRectangle(BackgroundBrush, null, new Rect(RenderSize));
+        using var dc = layer.RenderOpen();
+        overview.Clear();
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (graph == null || graph.Nodes.Count == 0)
+        {
+            Label(dc, graph == null ? "Select a statement to view its plan" : "No operators in this statement",
+                18, 16, 14, Muted, false, dpi, Math.Max(1, ActualWidth - 36));
+            return;
+        }
+
+        var scale = camera.Scale;
+        var view = camera.VisibleArea(ActualWidth, ActualHeight, 12);
+        if (scale < OverviewScale)
+        {
+            DrawOverview(dc, graph, view);
+            return;
+        }
+        dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, camera.OffsetX, camera.OffsetY));
+        var link = new Pen(Muted, Math.Max(1.6, .7 / scale));
+        foreach (var line in graph.VisibleLines(view))
+        {
+            var end = new Point(line.X2, line.Y2);
+            dc.DrawLine(link, new Point(line.X1, line.Y1), end);
+            if (!line.Arrow || scale < .22) continue;
+            dc.DrawLine(link, end, end + (graph.Vertical ? new Vector(5, 8) : new Vector(8, 5)));
+            dc.DrawLine(link, end, end + (graph.Vertical ? new Vector(-5, 8) : new Vector(8, -5)));
+        }
+
+        var outline = new Pen(Unknown, 1.3);
+        var highlight = new Pen(Brushes.RoyalBlue, Math.Max(3, 2.5 / scale));
+        foreach (var node in graph.VisibleNodes(view))
+        {
+            var b = node.Bounds;
+            var rect = new Rect(b.X, b.Y, b.Width, b.Height);
+            var rank = matches.GetValueOrDefault(node.Operator);
+            var value = Value(rank);
+            var heat = HeatBrush(value);
+            if (rank == null) dc.PushOpacity(.32);
+            var pen = node.Operator == selected ? highlight : outline;
+            if (scale < .4)
+            {
+                dc.DrawRectangle(heat, node.Operator == selected ? highlight : null, rect);
+            }
+            else
+            {
+                dc.DrawRoundedRectangle(Brushes.White, pen, rect, 8, 8);
+                dc.DrawRoundedRectangle(heat, null, new Rect(b.X + 5, b.Y + 6, 6, b.Height - 12), 3, 3);
+                var x = b.X + 18;
+                bool compact = scale < .78;
+                Label(dc, $"#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
+                    compact ? 20 : 14, Ink, true, dpi);
+                var text = rank == null ? "Filtered" : value == null ? "—  ?" : $"{value:G6}   {Mark(rank)}";
+                Label(dc, text, x, b.Y + (compact ? 37 : 44), compact ? 23 : 18, Ink, true, dpi);
+                Label(dc, metricName, x, b.Y + 68, compact ? 17 : 12, Muted, false, dpi);
+                if (!compact)
+                {
+                    Label(dc, node.Operator.Table ?? node.Operator.Logical ?? "", x, b.Y + 26, 12, Muted, false, dpi);
+                    if (rank != null)
+                    {
+                        var cpu = rank.Row.Timing.Cpu;
+                        Label(dc, $"CPU ms   Self {cpu.SelfMs.Value?.ToString() ?? "—"}   Tree {cpu.SubtreeMs.Value?.ToString() ?? "—"}",
+                            x, b.Y + 86, 11, Muted, false, dpi);
+                    }
+                }
+            }
+            if (rank == null) dc.Pop();
+        }
+        dc.Pop();
+    }
+
+    private Brush HeatBrush(double? value)
+    {
+        if (value == null) return Unknown;
+        var intensity = maximum > 0 ? value.Value / maximum : 0;
+        return Heat[Math.Min(Heat.Length - 1, (int)(intensity * Heat.Length))];
+    }
+
+    private static (int X, int Y) Cell(double x, double y) =>
+        ((int)Math.Floor(x / CellSize), (int)Math.Floor(y / CellSize));
+
+    // At extreme zoom-out, keep one selectable representative per screen cell.
+    private void DrawOverview(DrawingContext dc, PlanLayout layout, PlanRect view)
+    {
+        double X(double x) => x * camera.Scale + camera.OffsetX;
+        double Y(double y) => y * camera.Scale + camera.OffsetY;
+        int Priority(PlanNode node) => node.Operator == selected ? 0 :
+            matches.TryGetValue(node.Operator, out var rank) ? rank.Position ?? int.MaxValue - 1 : int.MaxValue;
+
+        var pen = new Pen(Unknown, 1);
+        foreach (var line in layout.VisibleLines(view))
+        {
+            if (Math.Max(line.Bounds.Width, line.Bounds.Height) * camera.Scale < CellSize) continue;
+            dc.DrawLine(pen, new Point(X(line.X1), Y(line.Y1)), new Point(X(line.X2), Y(line.Y2)));
+        }
+        foreach (var node in layout.VisibleNodes(view))
+        {
+            var cell = Cell(X(node.Bounds.CenterX), Y(node.Bounds.CenterY));
+            if (!overview.TryGetValue(cell, out var current) || Priority(node) < Priority(current))
+                overview[cell] = node;
+        }
+        foreach (var (cell, node) in overview)
+        {
+            var entry = matches.GetValueOrDefault(node.Operator);
+            var fill = entry == null ? Brushes.Gainsboro : HeatBrush(Value(entry));
+            dc.DrawRectangle(fill, null, new Rect(cell.X * CellSize, cell.Y * CellSize, CellSize, CellSize));
+        }
+        if (selected != null && layout.Find(selected) is { } target)
+            dc.DrawEllipse(null, new Pen(Brushes.RoyalBlue, 2),
+                new Point(X(target.Bounds.CenterX), Y(target.Bounds.CenterY)), 5, 5);
+    }
+
+    private static void Label(DrawingContext dc, string text, double x, double y, double size, Brush brush,
+        bool bold, double dpi, double width = PlanLayout.NodeWidth - 26)
+    {
+        var label = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            bold ? Bold : Regular, size, brush, dpi)
+        {
+            MaxTextWidth = width, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis
+        };
+        dc.DrawText(label, new Point(x, y));
+    }
+}

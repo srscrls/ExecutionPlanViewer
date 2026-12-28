@@ -22,6 +22,7 @@
     <ProjectReference Include="..\SqlPlanAnalyser.Core\SqlPlanAnalyser.Core.csproj" />
     <ProjectReference Include="..\SqlPlanAnalyser.ShowPlan\SqlPlanAnalyser.ShowPlan.csproj" />
     <ProjectReference Include="..\SqlPlanAnalyser.Analysis\SqlPlanAnalyser.Analysis.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Visualisation\SqlPlanAnalyser.Visualisation.csproj" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(ValidateCaptures)' == 'true'">

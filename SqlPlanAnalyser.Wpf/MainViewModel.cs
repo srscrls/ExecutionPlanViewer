@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SqlPlanAnalyser.Analysis;
 using SqlPlanAnalyser.Core;
+using SqlPlanAnalyser.Visualisation;
 
 namespace SqlPlanAnalyser.Wpf;
 
@@ -13,6 +14,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private string status = "Open a .sqlplan file to inspect its statements.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
+    [ObservableProperty] private PlanLayout? layout;
+    [ObservableProperty] private bool vertical;
     private IReadOnlyList<OperatorAnalysis> allRows = [];
     [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
     [ObservableProperty] private IReadOnlyList<RankedOperator> ranking = [];
@@ -26,6 +29,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
     [ObservableProperty] private string details = "";
+    [ObservableProperty] private bool showXml;
     [ObservableProperty] private string operatorXml = "";
 
     [RelayCommand(IncludeCancelCommand = true)]
@@ -59,7 +63,36 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         Ranking = [];
         Rows = new(new List<OperatorAnalysis>());
         ResultCount = value == null ? "No operators" : "Analysing…";
+        Layout = null;
+        LayoutCommand.Execute(value);
         AnalyseCommand.Execute(value);
+    }
+
+    partial void OnVerticalChanged(bool value) => LayoutCommand.Execute(Statement);
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task LayoutAsync(PlanStatement? current, CancellationToken token)
+    {
+        if (current == null) return;
+        var orientation = Vertical;
+        try
+        {
+            var layout = await Task.Run(() => new PlanLayout(current.Operators, orientation, token), token);
+            if (!token.IsCancellationRequested && ReferenceEquals(current, Statement) && orientation == Vertical)
+                Layout = layout;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A different statement or orientation was requested.
+        }
+    }
+
+    public void SelectNode(PlanOperator op)
+    {
+        var row = allRows.FirstOrDefault(r => ReferenceEquals(r.Operator, op));
+        if (row == null) return;
+        if (!Rows.Contains(row)) ClearFilters();
+        SelectedRow = row;
     }
 
     partial void OnSearchChanged(string value) => RefreshOperators();
@@ -110,7 +143,13 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         OnPropertyChanged(nameof(SelectedRank));
         OperatorXml = "";
         Details = value == null ? "" : Describe(value);
-        LoadXmlCommand.Execute(value?.Operator);
+        if (ShowXml) LoadXmlCommand.Execute(value?.Operator);
+    }
+
+    partial void OnShowXmlChanged(bool value)
+    {
+        if (value && OperatorXml.Length == 0) LoadXmlCommand.Execute(SelectedRow?.Operator);
+        if (!value) LoadXmlCommand.Cancel();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]

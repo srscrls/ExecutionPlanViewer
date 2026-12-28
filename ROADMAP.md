@@ -16,7 +16,7 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 ## 4. Desktop exploration
 
-The ranked list and grid now share search, filters and linked selection. The grid supports individual column choices and presets. Next, build horizontal and vertical layouts in Visualisation. Render visible nodes with DrawingVisual, metric colours, timing labels and row-weighted flow lines. Link graph selection to the operator explorer. Add pan, zoom, fit, minimap, subtree collapse and semantic zoom. Measure responsiveness with thousands of operators.
+The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit and detail levels. Next, add a minimap, collapsible subtrees and optional row-weighted connectors. Benchmark navigation on real deep and wide plans and evaluate spatial indexing if bounds scans become a bottleneck.
 
 Add SQL, filterable virtualised statistics, findings and full XML tabs.
 

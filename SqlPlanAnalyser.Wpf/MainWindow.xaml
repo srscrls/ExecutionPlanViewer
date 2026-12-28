@@ -41,7 +41,7 @@
    </DataTemplate.Triggers>
   </DataTemplate>
  </Window.Resources>
- <DockPanel>
+ <DockPanel Background="#F2F5F8">
   <DockPanel DockPanel.Dock="Top" Background="#162E48" LastChildFill="False">
    <TextBlock Text="SqlPlanAnalyser" Foreground="White" FontWeight="SemiBold" FontSize="20" Margin="20,14"/>
    <Button Content="_Open plan…" Command="{Binding OpenCommand}" Background="#B6EFE7" BorderThickness="0" Padding="18,6" Margin="10"/>
@@ -83,7 +83,7 @@
     <ColumnDefinition Width="3*" MinWidth="280"/>
    </Grid.ColumnDefinitions>
    <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="Rank by" FontWeight="SemiBold" Margin="0,6,0,8"/>
+    <TextBlock DockPanel.Dock="Top" Text="Rank and colour by" FontWeight="SemiBold" Margin="0,6,0,8"/>
     <ComboBox x:Name="RankMetric" DockPanel.Dock="Top" Padding="7" Margin="0,0,0,8"
               ItemsSource="{Binding Metrics}" DisplayMemberPath="Name" SelectedItem="{Binding RankBy}"
               AutomationProperties.Name="Ranking metric"/>
@@ -112,7 +112,49 @@
     </ListBox>
    </DockPanel>
    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
-   <DockPanel Grid.Column="2">
+   <Grid Grid.Column="2">
+    <Grid.RowDefinitions>
+     <RowDefinition Height="3*" MinHeight="135"/>
+     <RowDefinition Height="9"/>
+     <RowDefinition Height="2*" MinHeight="125"/>
+    </Grid.RowDefinitions>
+    <DockPanel>
+     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,7" VerticalAlignment="Center">
+      <WrapPanel.Resources>
+       <Style TargetType="Button">
+        <Setter Property="Padding" Value="9,3"/>
+        <Setter Property="Margin" Value="0,0,4,0"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="#CBD6E0"/>
+       </Style>
+      </WrapPanel.Resources>
+      <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
+      <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
+      <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
+      <Button Content="Fit" Click="FitPlan" ToolTip="Fit entire plan"/>
+      <Button Content="Locate" Click="LocateNode" ToolTip="Centre selected operator at 100%"/>
+      <CheckBox Content="Vertical" IsChecked="{Binding Vertical}" Margin="6,0,8,0" VerticalAlignment="Center"/>
+     </WrapPanel>
+     <WrapPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+      <TextBlock FontSize="12" Text="0" Margin="0,0,5,0"/>
+      <Rectangle Width="75" Height="8" RadiusX="2" RadiusY="2">
+       <Rectangle.Fill>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+         <GradientStop Color="#6DCFBE" Offset="0"/>
+         <GradientStop Color="#FAD971" Offset="0.5"/>
+         <GradientStop Color="#F46B53" Offset="1"/>
+        </LinearGradientBrush>
+       </Rectangle.Fill>
+      </Rectangle>
+      <TextBlock FontSize="12" Text="Max   ·   Grey = unavailable   ·   Drag to pan, wheel to zoom" Margin="5,0,0,0"/>
+     </WrapPanel>
+     <Border BorderThickness="1" BorderBrush="#CBD6E0" ClipToBounds="True">
+      <local:PlanGraph x:Name="Graph" AutomationProperties.Name="Execution plan"/>
+     </Border>
+    </DockPanel>
+    <GridSplitter Grid.Row="1" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                  ResizeDirection="Rows" Background="Transparent"/>
+    <DockPanel Grid.Row="2">
     <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold" Text="{Binding ResultCount}"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
                Text="Time in ms    ·    R  Reported     D  Derived     E  Estimated     ?  Unavailable    ·    Hover for details"/>
@@ -158,14 +200,15 @@
       <DataGridTextColumn Header="Est. subtree cost" Binding="{Binding Operator.EstimatedSubtreeCost}" MinWidth="171"/>
      </DataGrid.Columns>
     </DataGrid>
-   </DockPanel>
+    </DockPanel>
+   </Grid>
    <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
    <TabControl Grid.Column="4">
     <TabItem Header="Properties" Padding="12,6">
      <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="10"
               VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
     </TabItem>
-    <TabItem Header="Operator XML" Padding="12,6">
+    <TabItem Header="Operator XML" Padding="12,6" IsSelected="{Binding ShowXml, Mode=TwoWay}">
      <edit:TextEditor x:Name="XmlEditor" IsReadOnly="True" ShowLineNumbers="True" SyntaxHighlighting="XML"
                       FontFamily="Consolas" FontSize="13"/>
     </TabItem>
