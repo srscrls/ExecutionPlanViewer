@@ -1,0 +1,30 @@
+namespace SqlPlanAnalyser.Core;
+
+public sealed class PlanOperator
+{
+    public QueryStatistics? Query { get; init; }
+    public int? NodeId { get; init; }
+    public string? Physical { get; init; }
+    public string? Logical { get; init; }
+    public PlanOperator? Parent { get; init; }
+    public int? ParentId => Parent?.NodeId;
+    public List<PlanOperator> Children { get; } = [];
+    public string? Database { get; init; }
+    public string? Schema { get; init; }
+    public string? Table { get; init; }
+    public string? Index { get; init; }
+    public double? EstimatedRows { get; init; }
+    public double? EstimatedRowsRead { get; init; }
+    public double? EstimatedRebinds { get; init; }
+    public double? EstimatedRewinds { get; init; }
+    public double? EstimatedCpu { get; init; }
+    public double? EstimatedIo { get; init; }
+    public double? EstimatedSubtreeCost { get; init; }
+    public string? EstimatedMode { get; init; }
+    public bool? Parallel { get; init; }
+    public required IReadOnlyList<ThreadCounters> Counters { get; init; }
+    public required IReadOnlyList<string> OutputColumns { get; init; }
+    public required IReadOnlyList<string> Predicates { get; init; }
+    public required IReadOnlyList<string> Warnings { get; init; }
+    public required Func<string> ReadXml { get; init; }
+}

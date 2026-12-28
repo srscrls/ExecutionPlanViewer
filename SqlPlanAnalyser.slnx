@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="SqlPlanAnalyser.Analysis/SqlPlanAnalyser.Analysis.csproj" />
+  <Project Path="SqlPlanAnalyser.Core/SqlPlanAnalyser.Core.csproj" />
+  <Project Path="SqlPlanAnalyser.Infrastructure/SqlPlanAnalyser.Infrastructure.csproj" />
+  <Project Path="SqlPlanAnalyser.ShowPlan/SqlPlanAnalyser.ShowPlan.csproj" />
+  <Project Path="SqlPlanAnalyser.Tests/SqlPlanAnalyser.Tests.csproj" />
+  <Project Path="SqlPlanAnalyser.Visualisation/SqlPlanAnalyser.Visualisation.csproj" />
+  <Project Path="SqlPlanAnalyser.Wpf/SqlPlanAnalyser.Wpf.csproj" />
+</Solution>

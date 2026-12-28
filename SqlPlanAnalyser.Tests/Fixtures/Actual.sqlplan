@@ -1,0 +1,26 @@
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.6" Build="16.0.1000.6">
+  <BatchSequence><Batch><Statements>
+    <StmtSimple StatementId="1" StatementType="SELECT" StatementText="SELECT Id FROM dbo.Items ORDER BY Id">
+      <QueryPlan DegreeOfParallelism="2">
+        <MemoryGrantInfo GrantedMemory="1024"/>
+        <QueryTimeStats CpuTime="14" ElapsedTime="10"/>
+        <RelOp NodeId="0" PhysicalOp="Sort" LogicalOp="Sort" EstimateRows="1.25E2" Parallel="true">
+          <Warnings><SpillToTempDb SpillLevel="1"/></Warnings>
+          <Sort>
+            <RelOp NodeId="1" PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimatedRowsRead="250">
+              <OutputList><ColumnReference Column="Id"/></OutputList>
+              <RunTimeInformation>
+                <RunTimeCountersPerThread Thread="1" ActualRows="80" ActualRowsRead="100" ActualExecutions="1" ActualCPUms="5" ActualElapsedms="6" ActualLogicalReads="8" ActualPhysicalReads="0" ActualExecutionMode="Batch"/>
+                <RunTimeCountersPerThread Thread="2" ActualRows="0" ActualExecutions="1" ActualExecutionMode="Row"/>
+              </RunTimeInformation>
+              <IndexScan>
+                <Object Database="[Shop]" Schema="[dbo]" Table="[Items]" Index="[PK_Items]"/>
+                <Predicate><ScalarOperator><Convert Implicit="1"/></ScalarOperator></Predicate>
+              </IndexScan>
+            </RelOp>
+          </Sort>
+        </RelOp>
+      </QueryPlan>
+    </StmtSimple>
+  </Statements></Batch></BatchSequence>
+</ShowPlanXML>

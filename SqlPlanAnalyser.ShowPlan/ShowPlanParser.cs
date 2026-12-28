@@ -1,0 +1,122 @@
+using System.Globalization;
+using System.Xml;
+using System.Xml.Linq;
+using SqlPlanAnalyser.Core;
+
+namespace SqlPlanAnalyser.ShowPlan;
+
+public static class ShowPlanParser
+{
+    public static async Task<ExecutionPlan> ParseAsync(Stream input, CancellationToken token = default)
+    {
+        using var reader = XmlReader.Create(input, new XmlReaderSettings
+        {
+            Async = true, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null
+        });
+        var root = await XElement.LoadAsync(reader, LoadOptions.None, token).ConfigureAwait(false);
+        if (root.Name.LocalName != "ShowPlanXML")
+            throw new InvalidDataException("Expected a SQL Server ShowPlanXML document.");
+
+        var statements = new List<PlanStatement>();
+        int batchNumber = 0;
+        foreach (var batch in root.Descendants(root.Name.Namespace + "Batch"))
+        {
+            batchNumber++;
+            int ordinal = 0;
+            foreach (var statement in batch.Descendants().Where(IsStatement))
+            {
+                token.ThrowIfCancellationRequested();
+                var operators = new List<PlanOperator>();
+                var queries = new List<QueryStatistics>();
+                var pending = new Stack<(XElement Element, PlanOperator? Parent, QueryStatistics? Query)>();
+                pending.Push((statement, null, null));
+                while (pending.TryPop(out var item))
+                {
+                    token.ThrowIfCancellationRequested();
+                    var (element, parent, query) = item;
+                    if (element.Name.LocalName == "QueryPlan")
+                    {
+                        var stats = Child(element, "QueryTimeStats");
+                        var grant = Child(element, "MemoryGrantInfo");
+                        query = new QueryStatistics(Int(element, "DegreeOfParallelism"), Long(stats, "CpuTime"),
+                            Long(stats, "ElapsedTime"), grant == null ? null : Attributes(grant), Flag(element, "ExclusiveProfileTimeActive"));
+                        queries.Add(query);
+                        parent = null;
+                    }
+                    if (element.Name.LocalName == "RelOp")
+                    {
+                        var op = ParseOperator(element, parent, query);
+                        parent?.Children.Add(op);
+                        operators.Add(op);
+                        parent = op;
+                    }
+                    foreach (var child in element.Elements().Reverse())
+                        if (!IsStatement(child)) pending.Push((child, parent, query));
+                }
+                statements.Add(new(batchNumber, ++ordinal, Int(statement, "StatementId"),
+                    Attr(statement, "StatementType") ?? statement.Name.LocalName,
+                    Attr(statement, "StatementText"), operators, queries));
+            }
+        }
+        if (statements.Count == 0) throw new InvalidDataException("No ShowPlan statements found.");
+        return new(Attr(root, "Version"), Attr(root, "Build"), statements);
+    }
+
+    private static bool IsStatement(XElement e) => e.Name.LocalName.StartsWith("Stmt", StringComparison.Ordinal);
+
+    // Stop at nested operators and plans so metadata belongs to its reporting node.
+    private static IEnumerable<XElement> LocalElements(XElement node)
+    {
+        var pending = new Stack<XElement>(node.Elements().Reverse());
+        while (pending.TryPop(out var element))
+        {
+            if (element.Name.LocalName is "RelOp" or "QueryPlan" || IsStatement(element)) continue;
+            yield return element;
+            foreach (var child in element.Elements().Reverse()) pending.Push(child);
+        }
+    }
+
+    private static PlanOperator ParseOperator(XElement node, PlanOperator? parent, QueryStatistics? query)
+    {
+        var local = LocalElements(node).ToArray();
+        var obj = local.FirstOrDefault(e => e.Name.LocalName == "Object");
+        return new()
+        {
+            Query = query, Parent = parent, NodeId = Int(node, "NodeId"),
+            Physical = Attr(node, "PhysicalOp"), Logical = Attr(node, "LogicalOp"),
+            Database = Attr(obj, "Database"), Schema = Attr(obj, "Schema"),
+            Table = Attr(obj, "Table"), Index = Attr(obj, "Index"),
+            EstimatedRows = Number(node, "EstimateRows"),
+            EstimatedRowsRead = Number(node, "EstimatedRowsRead"),
+            EstimatedRebinds = Number(node, "EstimateRebinds"),
+            EstimatedRewinds = Number(node, "EstimateRewinds"),
+            EstimatedCpu = Number(node, "EstimateCPU"), EstimatedIo = Number(node, "EstimateIO"),
+            EstimatedSubtreeCost = Number(node, "EstimatedTotalSubtreeCost"),
+            EstimatedMode = Attr(node, "EstimatedExecutionMode"), Parallel = Flag(node, "Parallel"),
+            Counters = local.Where(e => e.Name.LocalName == "RunTimeCountersPerThread")
+                .Select(e => new ThreadCounters(Int(e, "Thread"), Long(e, "ActualRows"),
+                    Long(e, "ActualRowsRead"), Long(e, "ActualExecutions"), Long(e, "ActualCPUms"),
+                    Long(e, "ActualElapsedms"), Long(e, "ActualLogicalReads"), Long(e, "ActualPhysicalReads"),
+                    Attr(e, "ActualExecutionMode"), Attributes(e))).ToArray(),
+            OutputColumns = Child(node, "OutputList")?.Elements().Select(e => Attr(e, "Column") ?? e.ToString()).ToArray() ?? [],
+            Predicates = local.Where(e => e.Name.LocalName is "SeekPredicates" or "Predicate" or "Residual"
+                or "ProbeResidual" or "PassThru" or "StartupExpressionPredicate").Select(e => e.ToString()).ToArray(),
+            Warnings = local.Where(e => e.Name.LocalName == "Warnings" ||
+                (e.Name.LocalName == "Convert" && Flag(e, "Implicit") == true)).Select(e => e.ToString()).ToArray(),
+            ReadXml = () => node.ToString()
+        };
+    }
+
+    private static XElement? Child(XElement e, string name) => e.Element(e.Name.Namespace + name);
+    private static Dictionary<string, string> Attributes(XElement e) =>
+        e.Attributes().ToDictionary(a => a.Name.ToString(), a => a.Value);
+    private static string? Attr(XElement? e, string name) => (string?)e?.Attribute(name);
+    private static int? Int(XElement e, string name) => int.TryParse(Attr(e, name), CultureInfo.InvariantCulture, out var n) ? n : null;
+    private static long? Long(XElement? e, string name) => long.TryParse(Attr(e, name), CultureInfo.InvariantCulture, out var n) ? n : null;
+    private static double? Number(XElement e, string name) =>
+        double.TryParse(Attr(e, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : null;
+    private static bool? Flag(XElement e, string name) => Attr(e, name)?.ToLowerInvariant() switch
+    {
+        "1" or "true" => true, "0" or "false" => false, _ => null
+    };
+}
