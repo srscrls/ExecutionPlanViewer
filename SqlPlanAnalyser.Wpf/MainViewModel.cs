@@ -16,7 +16,11 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private PlanStatement? statement;
     [ObservableProperty] private PlanLayout? layout;
     [ObservableProperty] private bool vertical;
-    private IReadOnlyList<OperatorAnalysis> allRows = [];
+    private readonly SubtreeFolding folding = new();
+    [ObservableProperty] private bool autoCollapse;
+    [ObservableProperty] private IReadOnlyList<OperatorAnalysis> allRows = [];
+    public string FoldLabel => SelectedRow != null && folding.IsCollapsed(SelectedRow.Operator) ? "Expand" : "Collapse";
+    public string GraphCount => Layout == null ? "" : $"{Layout.Nodes.Count:N0} visible";
     [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
     [ObservableProperty] private IReadOnlyList<RankedOperator> ranking = [];
     [ObservableProperty] private RankingMetric rankBy = RankingMetric.Choices[0];
@@ -59,25 +63,68 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     partial void OnStatementChanged(PlanStatement? value)
     {
         SelectedRow = null;
-        allRows = [];
+        folding.Clear();
+        AllRows = [];
         Ranking = [];
         Rows = new(new List<OperatorAnalysis>());
         ResultCount = value == null ? "No operators" : "Analysing…";
         Layout = null;
-        LayoutCommand.Execute(value);
         AnalyseCommand.Execute(value);
     }
 
     partial void OnVerticalChanged(bool value) => LayoutCommand.Execute(Statement);
+    partial void OnLayoutChanged(PlanLayout? value) => OnPropertyChanged(nameof(GraphCount));
+    partial void OnAutoCollapseChanged(bool value) => UpdateFolding();
+
+    private void UpdateFolding()
+    {
+        if (Statement == null) return;
+        Dictionary<PlanOperator, double>? values = null;
+        if (AutoCollapse)
+        {
+            // A search must not make a filtered-out hotspot eligible for folding.
+            var fullRanking = Ranking.Count == AllRows.Count ? Ranking : RankBy.Rank(AllRows);
+            values = new(AllRows.Count);
+            foreach (var entry in fullRanking)
+                if (entry.NumericValue is double number) values.Add(entry.Row.Operator, number);
+        }
+        folding.UpdateAutomatic(Statement.Operators, values, SelectedRow?.Operator);
+        Relayout();
+    }
+
+    private void Relayout()
+    {
+        OnPropertyChanged(nameof(FoldLabel));
+        LayoutCommand.Execute(Statement);
+    }
+
+    private bool CanToggleSubtree() => SelectedRow?.Operator.Children.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanToggleSubtree))]
+    private void ToggleSubtree()
+    {
+        if (SelectedRow == null) return;
+        folding.Toggle(SelectedRow.Operator);
+        Relayout();
+    }
+
+    [RelayCommand]
+    private void ExpandAll()
+    {
+        folding.Clear();
+        if (AutoCollapse) AutoCollapse = false;
+        else Relayout();
+    }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LayoutAsync(PlanStatement? current, CancellationToken token)
     {
         if (current == null) return;
         var orientation = Vertical;
+        var collapsed = folding.Snapshot();
         try
         {
-            var layout = await Task.Run(() => new PlanLayout(current.Operators, orientation, token), token);
+            var layout = await Task.Run(() => new PlanLayout(current.Operators, orientation, token, collapsed), token);
             if (!token.IsCancellationRequested && ReferenceEquals(current, Statement) && orientation == Vertical)
                 Layout = layout;
         }
@@ -89,7 +136,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
 
     public void SelectNode(PlanOperator op)
     {
-        var row = allRows.FirstOrDefault(r => ReferenceEquals(r.Operator, op));
+        var row = AllRows.FirstOrDefault(r => ReferenceEquals(r.Operator, op));
         if (row == null) return;
         if (!Rows.Contains(row)) ClearFilters();
         SelectedRow = row;
@@ -98,7 +145,11 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     partial void OnSearchChanged(string value) => RefreshOperators();
     partial void OnFilterChanged(OperatorFilter value) => RefreshOperators();
     partial void OnAvailableOnlyChanged(bool value) => RefreshOperators();
-    partial void OnRankByChanged(RankingMetric value) => RefreshOperators();
+    partial void OnRankByChanged(RankingMetric value)
+    {
+        RefreshOperators();
+        if (AutoCollapse) UpdateFolding();
+    }
 
     [RelayCommand]
     private void ClearFilters()
@@ -111,13 +162,13 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     private void RefreshOperators()
     {
         var previous = SelectedRow;
-        Ranking = RankBy.Rank(Filter.Apply(allRows, Search), AvailableOnly);
+        Ranking = RankBy.Rank(Filter.Apply(AllRows, Search), AvailableOnly);
         var visible = Ranking.Select(r => r.Row).ToHashSet(ReferenceEqualityComparer.Instance);
         Rows.Filter = item => visible.Contains(item);
         SelectedRow = visible.Contains(previous) ? previous : Rows.Cast<OperatorAnalysis>().FirstOrDefault();
         OnPropertyChanged(nameof(SelectedRank));
         var ranked = Ranking.Count(r => r.Position.HasValue);
-        ResultCount = $"{Ranking.Count:N0} of {allRows.Count:N0} operators   ·   {ranked:N0} ranked";
+        ResultCount = $"{Ranking.Count:N0} of {AllRows.Count:N0} operators   ·   {ranked:N0} ranked";
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -128,9 +179,10 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         {
             var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
-            allRows = analysis;
+            AllRows = analysis;
             Rows = new(analysis.ToList());
             RefreshOperators();
+            UpdateFolding();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -140,6 +192,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
 
     partial void OnSelectedRowChanged(OperatorAnalysis? value)
     {
+        if (value != null && folding.Reveal(value.Operator)) Relayout();
+        OnPropertyChanged(nameof(FoldLabel));
+        ToggleSubtreeCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRank));
         OperatorXml = "";
         Details = value == null ? "" : Describe(value);

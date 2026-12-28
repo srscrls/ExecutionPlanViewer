@@ -16,16 +16,26 @@ public sealed class PlanLayout
 
     // The parser supplies preorder, including every root. Reverse order gives each leaf
     // its own lane and lets a parent use the midpoint of its outermost children.
-    public PlanLayout(IReadOnlyList<PlanOperator> operators, bool vertical = false, CancellationToken token = default)
+    public PlanLayout(IReadOnlyList<PlanOperator> operators, bool vertical = false, CancellationToken token = default,
+        IReadOnlySet<PlanOperator>? collapsed = null)
     {
         Vertical = vertical;
         var depth = new Dictionary<PlanOperator, int>();
+        var hidden = new Dictionary<PlanOperator, int>();
+        PlanOperator? folded = null;
         int leaves = 0;
         foreach (var op in operators)
         {
             token.ThrowIfCancellationRequested();
+            if (folded != null && op.Parent != null && (op.Parent == folded || !depth.ContainsKey(op.Parent)))
+            {
+                hidden[folded]++;
+                continue;
+            }
+            folded = op.Children.Count > 0 && collapsed?.Contains(op) == true ? op : null;
+            if (folded != null) hidden[op] = 0;
             depth.Add(op, op.Parent == null ? 0 : depth[op.Parent] + 1);
-            if (op.Children.Count == 0) leaves++;
+            if (op.Children.Count == 0 || folded != null) leaves++;
         }
 
         double width = 0, height = 0;
@@ -33,9 +43,11 @@ public sealed class PlanLayout
         {
             token.ThrowIfCancellationRequested();
             var op = operators[i];
-            double x = depth[op] * (NodeWidth + 68);
-            double y = depth[op] * (NodeHeight + 58);
-            if (op.Children.Count == 0)
+            if (!depth.TryGetValue(op, out int level)) continue;
+            double x = level * (NodeWidth + 68);
+            double y = level * (NodeHeight + 58);
+            var leaf = op.Children.Count == 0 || hidden.ContainsKey(op);
+            if (leaf)
             {
                 leaves--;
                 if (vertical) x = leaves * (NodeWidth + 26);
@@ -50,12 +62,12 @@ public sealed class PlanLayout
             }
 
             var rect = new PlanRect(x, y, NodeWidth, NodeHeight);
-            var node = new PlanNode(op, rect);
+            var node = new PlanNode(op, rect, hidden.GetValueOrDefault(op));
             byOperator.Add(op, node);
             nodes.Add(node);
             width = Math.Max(width, rect.Right);
             height = Math.Max(height, rect.Bottom);
-            if (op.Children.Count > 0) Connect(op, rect);
+            if (!leaf) Connect(op, rect);
         }
         nodes.Reverse();
         Bounds = new(0, 0, width, height);
@@ -65,26 +77,27 @@ public sealed class PlanLayout
     {
         var first = byOperator[op.Children[0]].Bounds;
         var last = byOperator[op.Children[^1]].Bounds;
+        var single = op.Children.Count == 1 ? op.Children[0] : null;
         if (Vertical)
         {
             var joint = (parent.Bottom + first.Y) / 2;
-            lines.Add(new(parent.CenterX, joint, parent.CenterX, parent.Bottom, true));
+            lines.Add(new(parent.CenterX, joint, parent.CenterX, parent.Bottom, true, single));
             if (first != last) lines.Add(new(first.CenterX, joint, last.CenterX, joint));
             foreach (var child in op.Children)
             {
                 var input = byOperator[child].Bounds;
-                lines.Add(new(input.CenterX, input.Y, input.CenterX, joint));
+                lines.Add(new(input.CenterX, input.Y, input.CenterX, joint, Producer: child));
             }
         }
         else
         {
             var joint = (parent.Right + first.X) / 2;
-            lines.Add(new(joint, parent.CenterY, parent.Right, parent.CenterY, true));
+            lines.Add(new(joint, parent.CenterY, parent.Right, parent.CenterY, true, single));
             if (first != last) lines.Add(new(joint, first.CenterY, joint, last.CenterY));
             foreach (var child in op.Children)
             {
                 var input = byOperator[child].Bounds;
-                lines.Add(new(input.X, input.CenterY, joint, input.CenterY));
+                lines.Add(new(input.X, input.CenterY, joint, input.CenterY, Producer: child));
             }
         }
     }

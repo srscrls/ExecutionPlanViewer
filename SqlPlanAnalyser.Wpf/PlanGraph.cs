@@ -14,6 +14,7 @@ public sealed class PlanGraph : FrameworkElement
     private readonly DrawingVisual layer = new();
     private readonly PlanViewport camera = new();
     private readonly Dictionary<PlanOperator, RankedOperator> matches = [];
+    private readonly Dictionary<PlanOperator, Pen> weights = [];
     private readonly Dictionary<(int X, int Y), PlanNode> overview = [];
     private const double OverviewScale = .03;
     private const int CellSize = 3;
@@ -26,7 +27,10 @@ public sealed class PlanGraph : FrameworkElement
     private bool dragging;
 
     public event Action<PlanOperator>? NodeClicked;
+    public event Action<PlanOperator>? FoldRequested;
+    public event Action<PlanRect>? ViewportChanged;
     public event Action<double>? ZoomChanged;
+    public bool WeightRows { get; set; }
 
     private static readonly Brush Ink = Paint(25, 49, 71);
     private static readonly Brush Muted = Paint(78, 101, 120);
@@ -61,8 +65,41 @@ public sealed class PlanGraph : FrameworkElement
 
     public void SetLayout(PlanLayout? layout)
     {
+        var reveal = graph != null && selected != null && graph.Find(selected) == null;
+        var preserve = !fitted && graph?.Vertical == layout?.Vertical && selected != null;
         graph = layout;
+        if (reveal && layout?.Find(selected!) != null)
+        {
+            FocusSelection();
+            return;
+        }
+        if (preserve && layout?.Find(selected!) is { } target)
+        {
+            camera.Center(target.Bounds, ActualWidth, ActualHeight);
+            UpdateView();
+            return;
+        }
         Fit();
+    }
+
+    public void SetWeights(IEnumerable<OperatorAnalysis> rows)
+    {
+        weights.Clear();
+        var pens = new Dictionary<double, Pen>();
+        foreach (var row in rows)
+        {
+            // Reuse quarter-pixel widths, even across thousands of distinct row counts.
+            var width = Math.Round((PlanLine.RowWidth(row.Resources.Rows.Value) ?? 0) * 4) / 4;
+            if (!pens.TryGetValue(width, out var pen))
+            {
+                pen = new Pen(Muted, Math.Max(1, width));
+                if (width == 0) pen.DashStyle = DashStyles.Dash;
+                pen.Freeze();
+                pens.Add(width, pen);
+            }
+            weights.Add(row.Operator, pen);
+        }
+        InvalidateVisual();
     }
 
     public void SetMetrics(IEnumerable<RankedOperator> ranking, string name)
@@ -78,12 +115,7 @@ public sealed class PlanGraph : FrameworkElement
         InvalidateVisual();
     }
 
-    private static double? Value(RankedOperator? rank) => rank?.Metric switch
-    {
-        Metric<long> count => count.Value,
-        Metric<double> ratio => ratio.Value,
-        _ => null
-    };
+    private static double? Value(RankedOperator? rank) => rank?.NumericValue;
 
     private static string Mark(RankedOperator? rank)
     {
@@ -135,13 +167,24 @@ public sealed class PlanGraph : FrameworkElement
     private void UpdateView()
     {
         ZoomChanged?.Invoke(camera.Scale);
+        ViewportChanged?.Invoke(camera.VisibleArea(ActualWidth, ActualHeight));
         InvalidateVisual();
+    }
+
+    public void NavigateTo(double x, double y)
+    {
+        if (graph == null) return;
+        if (fitted && camera.Scale < 1) camera.ZoomAt(0, 0, 1 / camera.Scale);
+        fitted = false;
+        camera.Center(new PlanRect(x, y, 0, 0), ActualWidth, ActualHeight);
+        UpdateView();
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo info)
     {
         base.OnRenderSizeChanged(info);
         if (fitted) Fit();
+        else UpdateView();
     }
 
     public void Zoom(double factor) => Zoom(new Point(ActualWidth / 2, ActualHeight / 2), factor);
@@ -163,6 +206,12 @@ public sealed class PlanGraph : FrameworkElement
     {
         Focus();
         pressed = last = e.GetPosition(this);
+        if (e.ClickCount == 2 && NodeAt(pressed) is { } node && node.Operator.Children.Count > 0)
+        {
+            FoldRequested?.Invoke(node.Operator);
+            e.Handled = true;
+            return;
+        }
         dragging = false;
         CaptureMouse();
         e.Handled = true;
@@ -178,7 +227,7 @@ public sealed class PlanGraph : FrameworkElement
         Cursor = Cursors.SizeAll;
         camera.Pan(point.X - last.X, point.Y - last.Y);
         last = point;
-        InvalidateVisual();
+        UpdateView();
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
@@ -223,6 +272,8 @@ public sealed class PlanGraph : FrameworkElement
             _ => "Click to clear filters and select this operator."
         };
         ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}   {Value(rank)?.ToString("G6") ?? "—"}  {Mark(rank)}\n{explanation}";
+        if (op.Children.Count > 0)
+            ToolTip += node.HiddenCount > 0 ? $"\nDouble-click to expand {node.HiddenCount} hidden operators." : "\nDouble-click to collapse inputs.";
         base.OnToolTipOpening(e);
     }
 
@@ -251,7 +302,9 @@ public sealed class PlanGraph : FrameworkElement
         foreach (var line in graph.VisibleLines(view))
         {
             var end = new Point(line.X2, line.Y2);
-            dc.DrawLine(link, new Point(line.X1, line.Y1), end);
+            var stroke = WeightRows && line.Producer != null && weights.TryGetValue(line.Producer, out var weight)
+                ? weight : link;
+            dc.DrawLine(stroke, new Point(line.X1, line.Y1), end);
             if (!line.Arrow || scale < .22) continue;
             dc.DrawLine(link, end, end + (graph.Vertical ? new Vector(5, 8) : new Vector(8, 5)));
             dc.DrawLine(link, end, end + (graph.Vertical ? new Vector(-5, 8) : new Vector(8, -5)));
@@ -268,6 +321,8 @@ public sealed class PlanGraph : FrameworkElement
             var heat = HeatBrush(value);
             if (rank == null) dc.PushOpacity(.32);
             var pen = node.Operator == selected ? highlight : outline;
+            if (node.HiddenCount > 0)
+                dc.DrawRoundedRectangle(Muted, null, new Rect(b.X + 6, b.Y + 6, b.Width, b.Height), 8, 8);
             if (scale < .4)
             {
                 dc.DrawRectangle(heat, node.Operator == selected ? highlight : null, rect);
@@ -278,7 +333,8 @@ public sealed class PlanGraph : FrameworkElement
                 dc.DrawRoundedRectangle(heat, null, new Rect(b.X + 5, b.Y + 6, 6, b.Height - 12), 3, 3);
                 var x = b.X + 18;
                 bool compact = scale < .78;
-                Label(dc, $"#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
+                var prefix = node.HiddenCount == 0 ? "" : $"+{node.HiddenCount}  ";
+                Label(dc, $"{prefix}#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
                     compact ? 20 : 14, Ink, true, dpi);
                 var text = rank == null ? "Filtered" : value == null ? "—  ?" : $"{value:G6}   {Mark(rank)}";
                 Label(dc, text, x, b.Y + (compact ? 37 : 44), compact ? 23 : 18, Ink, true, dpi);

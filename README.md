@@ -43,6 +43,15 @@ The graph above the grid shows the entire selected statement. Arrows point from 
 - **Rank and colour by** controls both the list and the graph. Colours show the metric relative to the largest matching value, from teal at zero to red at the maximum. Grey means unavailable. High values alone do not imply an inefficient operator. Hover for the metric source or unavailable reason. Choose estimated rows or cost for an estimated plan.
 - Zoom in for operator and object names, metric values, reliability codes and self/subtree CPU. At low zoom, colour blocks replace text. Below 3%, nearby nodes share a three-pixel cell. The selected operator takes priority, then the highest ranked node. Zoom in to distinguish individual nodes.
 
+## Explore large plans
+
+- **Plan overview** shows the current layout, a blue viewport, a dot for the selection and orange collapsed branches. Click a destination to centre it, or drag the viewport. Clicking a fitted plan zooms in when necessary.
+- Double-click a parent or use **Collapse** and **Expand** on the selected operator. A stacked card with a + count represents hidden descendants. The grid and ranking still include them. Selecting a hidden operator reopens its path. **Expand all** also turns off automatic collapse.
+- **Auto-collapse** is optional. On activation, statement changes and ranking metric changes, it folds branches where every operator is below 5% of the statement maximum. Unknown values, warnings and the selection protect paths. Zero maxima do not trigger folding. Filtering does not change the threshold. Manual folds persist within a statement. This is a visual aid, not a performance diagnosis.
+- **Row widths** scales input lines by actual rows returned, using 1 + log10(1 + rows) up to a width of 9. Zero is thin and missing counts are dashed. Shared junctions have a neutral width. Global overviews simplify lines. No estimated row count substitutes for a missing actual count.
+
+See [profiling results and instructions](PERFORMANCE.md) for large plan measurements.
+
 ## Scope
 
 The parser reads a complete XML tree in memory. Operator XML preserves the source elements and attributes with regenerated formatting. Typed fields cover common ShowPlan structures and the first local Object. Consult XML for other details. See [capture validation](VALIDATION.md) for tested SQL Server builds and [timing semantics](TIMING.md) for interpretation limits.

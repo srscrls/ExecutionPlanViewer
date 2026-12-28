@@ -13,6 +13,18 @@ public partial class MainWindow : Window
         InitializeComponent();
         ConfigureColumns();
         Graph.NodeClicked += model.SelectNode;
+        Graph.FoldRequested += op =>
+        {
+            model.SelectNode(op);
+            if (model.SelectedRow?.Operator == op) model.ToggleSubtreeCommand.Execute(null);
+        };
+        Graph.ViewportChanged += Minimap.ShowViewport;
+        Minimap.Navigate += Graph.NavigateTo;
+        WeightRows.Click += (_, _) =>
+        {
+            Graph.WeightRows = WeightRows.IsChecked == true;
+            Graph.InvalidateVisual();
+        };
         Graph.ZoomChanged += scale => ZoomLabel.Text = scale < .01 ? $"{scale:P2}" : $"{scale:P0}";
         RankList.SelectionChanged += (_, _) =>
         {
@@ -30,9 +42,18 @@ public partial class MainWindow : Window
         // AvalonEdit's Text property is not a dependency property.
         model.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(model.Layout)) Graph.SetLayout(model.Layout);
+            if (args.PropertyName == nameof(model.Layout))
+            {
+                Graph.SetLayout(model.Layout);
+                Minimap.SetLayout(model.Layout);
+            }
+            if (args.PropertyName == nameof(model.AllRows)) Graph.SetWeights(model.AllRows);
             if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.RankBy.Name);
-            if (args.PropertyName == nameof(model.SelectedRow)) Graph.Select(model.SelectedRow?.Operator);
+            if (args.PropertyName == nameof(model.SelectedRow))
+            {
+                Graph.Select(model.SelectedRow?.Operator);
+                Minimap.Select(model.SelectedRow?.Operator);
+            }
             if (args.PropertyName == nameof(model.OperatorXml)) XmlEditor.Text = model.OperatorXml;
             if (args.PropertyName == nameof(model.SelectedRank))
                 Dispatcher.InvokeAsync(() =>

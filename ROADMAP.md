@@ -16,7 +16,7 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 ## 4. Desktop exploration
 
-The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit and detail levels. Next, add a minimap, collapsible subtrees and optional row-weighted connectors. Benchmark navigation on real deep and wide plans and evaluate spatial indexing if bounds scans become a bottleneck.
+The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit, detail levels, interactive minimap, manual and automatic subtree collapse and optional row-weighted connectors. [Performance profiling](PERFORMANCE.md) covers saved plans and a synthetic stress case. Next, measure allocation costs during analysis and dispatcher time during grid refresh.
 
 Add SQL, filterable virtualised statistics, findings and full XML tabs.
 

@@ -5,15 +5,126 @@ namespace SqlPlanAnalyser.Tests;
 
 public class PlanLayoutTests
 {
-    private static PlanOperator Node(PlanOperator? parent = null)
+    private static PlanOperator Node(PlanOperator? parent = null, bool warning = false)
     {
         var op = new PlanOperator
         {
             Parent = parent, NodeId = 0, Physical = "Test", Counters = [], OutputColumns = [],
-            Predicates = [], Warnings = [], ReadXml = () => "<RelOp/>"
+            Predicates = [], Warnings = warning ? ["Spill"] : [], ReadXml = () => "<RelOp/>"
         };
         parent?.Children.Add(op);
         return op;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FoldRemovesOnlyDescendantsAndPreservesSourceTree(bool vertical)
+    {
+        var root = Node();
+        var branch = Node(root);
+        var nested = Node(branch);
+        var leaf = Node(nested);
+        var sibling = Node(root);
+        var otherRoot = Node();
+        PlanOperator[] nodes = [root, branch, nested, leaf, sibling, otherRoot];
+        var folds = new SubtreeFolding();
+        folds.Toggle(nested);
+        folds.Toggle(branch);
+        var snapshot = folds.Snapshot();
+        var layout = new PlanLayout(nodes, vertical, collapsed: snapshot);
+        Assert.Equal(new[] { root, branch, sibling, otherRoot }, layout.Nodes.Select(n => n.Operator));
+        Assert.Equal(2, layout.Find(branch)!.HiddenCount);
+        Assert.Same(nested, Assert.Single(branch.Children));
+        Assert.Null(layout.Find(leaf));
+        Assert.DoesNotContain(layout.VisibleLines(layout.Bounds), l => l.Producer == leaf || l.Producer == nested);
+        Assert.True(folds.Reveal(leaf));
+        Assert.Empty(folds.Snapshot());
+        Assert.Equal(2, snapshot.Count);
+        Assert.Equal(nodes.Length, new PlanLayout(nodes, vertical, collapsed: folds.Snapshot()).Nodes.Count);
+    }
+
+    [Fact]
+    public void AutomaticCollapseProtectsWarningsUnknownsThresholdAndSelection()
+    {
+        var root = Node();
+        var nodes = new List<PlanOperator> { root };
+        var values = new Dictionary<PlanOperator, double> { [root] = 100 };
+        for (int i = 0; i < 5; i++)
+        {
+            var branch = Node(root);
+            var leaf = Node(branch, warning: i == 1);
+            nodes.AddRange([branch, leaf]);
+            values[branch] = 1;
+            if (i != 2) values[leaf] = i == 3 ? 5 : 0;
+        }
+        var folding = new SubtreeFolding();
+        folding.UpdateAutomatic(nodes, values, nodes[^1]);
+        Assert.Same(nodes[1], Assert.Single(folding.Snapshot()));
+        folding.Toggle(nodes[1]);
+        Assert.Empty(folding.Snapshot());
+        folding.Toggle(nodes[3]);
+        folding.UpdateAutomatic(nodes, null, null);
+        Assert.Same(nodes[3], Assert.Single(folding.Snapshot()));
+        folding.Clear();
+        Assert.Empty(folding.Snapshot());
+    }
+
+    [Fact]
+    public void AutoCollapseChoosesOutermostEligibleBranchAndIgnoresZeroMaximum()
+    {
+        var root = Node();
+        var child = Node(root);
+        var grandchild = Node(child);
+        var leaf = Node(grandchild);
+        PlanOperator[] nodes = [root, child, grandchild, leaf];
+        var folding = new SubtreeFolding();
+        var values = nodes.ToDictionary(n => n, n => 0d);
+        folding.UpdateAutomatic(nodes, values, null);
+        Assert.Empty(folding.Snapshot());
+        values[root] = 10;
+        folding.UpdateAutomatic(nodes, values, null);
+        Assert.Same(child, Assert.Single(folding.Snapshot()));
+        folding.Toggle(leaf);
+        Assert.False(folding.IsCollapsed(leaf));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WeightedSegmentsBelongToTheirProducerAndSharedTrunksStayNeutral(bool vertical)
+    {
+        var root = Node();
+        var child = Node(root);
+        var left = Node(child);
+        var right = Node(child);
+        var layout = new PlanLayout([root, child, left, right], vertical);
+        var lines = layout.VisibleLines(layout.Bounds).ToArray();
+        Assert.Equal(2, lines.Count(l => l.Producer == child));
+        Assert.Single(lines, l => l.Producer == left);
+        Assert.Single(lines, l => l.Producer == right);
+        Assert.Contains(lines, l => l.Producer == null && l.Arrow);
+        Assert.Null(PlanLine.RowWidth(null));
+        Assert.Null(PlanLine.RowWidth(-1));
+        Assert.Equal(1d, PlanLine.RowWidth(0));
+        Assert.True(PlanLine.RowWidth(100) < PlanLine.RowWidth(10_000));
+        Assert.Equal(9d, PlanLine.RowWidth(long.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(23000, 108)]
+    [InlineData(212, 75000)]
+    public void MinimapProjectionRoundTripsAndClampsToPlan(double width, double height)
+    {
+        var bounds = new PlanRect(0, 0, width, height);
+        var projection = new MinimapProjection(bounds, 250, 120);
+        Assert.Equal(width / 3, projection.WorldX(projection.X(width / 3)), 7);
+        Assert.Equal(height / 4, projection.WorldY(projection.Y(height / 4)), 7);
+        Assert.Equal(0, projection.WorldX(-1));
+        Assert.Equal(height, projection.WorldY(121));
+        var mapped = projection.Project(bounds);
+        Assert.Equal(125, mapped.CenterX, 7);
+        Assert.Equal(60, mapped.CenterY, 7);
     }
 
     [Theory]
