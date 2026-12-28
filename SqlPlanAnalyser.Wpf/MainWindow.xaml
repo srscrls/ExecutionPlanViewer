@@ -6,6 +6,7 @@
  Title="SqlPlanAnalyser" Width="1400" Height="820" MinWidth="950" MinHeight="640"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
  <Window.Resources>
+  <local:RankHeatConverter x:Key="RankHeat"/>
   <local:DurationConverter x:Key="Duration"/>
   <DataTemplate x:Key="MetricCell">
    <Border Background="Transparent" Padding="6,0" ToolTipService.ShowDuration="30000">
@@ -113,8 +114,11 @@
     <ComboBox x:Name="RankMetric" DockPanel.Dock="Top" Padding="7" Margin="0,0,0,8"
               ItemsSource="{Binding Metrics}" DisplayMemberPath="DisplayName" SelectedItem="{Binding RankBy}"
               AutomationProperties.Name="Ranking metric"/>
+    <CheckBox DockPanel.Dock="Top" Content="Estimate inclusive row times" Margin="0,0,0,6"
+              IsChecked="{Binding EstimateInclusiveRows}"
+              ToolTip="For serial row plans with no profiling flag, assume counters include input work. E marks estimates. This setting applies until cleared."/>
     <TextBlock DockPanel.Dock="Top" FontSize="12" Foreground="#475F72" Margin="0,0,4,8" TextWrapping="Wrap"
-               Text="Rank and colour use the larger available time. Reported times can include inputs."/>
+               Text="Larger time sets colour. E = estimate. Raw times can include inputs."/>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
       <TextBlock DockPanel.Dock="Right" Text="{Binding GraphCount}" Foreground="#536B80"/>
@@ -129,7 +133,9 @@
              VirtualizingPanel.VirtualizationMode="Recycling" BorderBrush="#CBD6E0" IsSynchronizedWithCurrentItem="False">
      <ListBox.ItemTemplate>
       <DataTemplate>
-       <Grid Margin="4,7">
+       <Border Margin="0,3" BorderThickness="6,0,0,0" CornerRadius="3"
+               BorderBrush="{Binding RelativeValue, Converter={StaticResource RankHeat}}">
+       <Grid Margin="6,4">
         <Grid.ColumnDefinitions>
          <ColumnDefinition Width="34"/>
          <ColumnDefinition/>
@@ -150,6 +156,7 @@
          <ContentPresenter Tag="Time" Content="{Binding Elapsed}" ContentTemplate="{StaticResource MetricCell}"/>
         </WrapPanel>
        </Grid>
+       </Border>
       </DataTemplate>
      </ListBox.ItemTemplate>
     </ListBox>

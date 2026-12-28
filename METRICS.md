@@ -6,7 +6,7 @@ The grid sorts by numeric value. Hover over a cell to see its value, reliability
 
 ## CPU and execution scope
 
-- **Statement CPU share** is 100 × operator self CPU / QueryTimeStats CPU. Require one query in the statement, the same query object, verified self CPU and a positive measured denominator. Reject shares outside 0–100%. No substitution of subtree CPU, summed operator times or optimizer costs. Rounding and unavailable measurements can prevent shares adding to 100%.
+- **Statement CPU share** is 100 × operator self CPU / QueryTimeStats CPU. Require one query in the statement, the same query object, verified self CPU and a positive measured denominator. Reject shares outside 0–100%, estimated self CPU and repeated serial calls. No substitution of subtree CPU, summed operator times or optimizer costs. Rounding and unavailable measurements can prevent shares adding to 100%.
 - **Counts** use a single thread 0 record for an explicitly serial operator. For parallel operators, require unique nonnegative thread IDs, a positive worker count matching DOP above one, no exchange and no executed coordinator. Exclude thread 0 from worker totals. A nonzero coordinator contribution invalidates the corresponding total. Each field needs complete nonnegative values with a sum fitting Int64. One missing field does not erase unrelated totals.
 - **Per-execution averages** divide serial rows, rows read, logical reads, physical reads and reported CPU and elapsed milliseconds by positive ActualExecutions. Reported timing may include child work. These averages do not imply exclusive attribution. Worker execution counts do not establish a logical invocation count for parallel operators, so those averages remain unavailable.
 

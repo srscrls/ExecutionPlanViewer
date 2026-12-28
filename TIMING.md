@@ -8,7 +8,7 @@ The timing window reads QueryTimeStats CPU and elapsed values directly, includin
 
 Statement rows sum the fields of their own QueryPlan elements. An XML Batch can contain multiple statements. The viewer numbers statements consecutively across all batches. The overview uses the same arithmetic across the document. Sums are derived measurements, and elapsed sums can include overlap or nested work. They cannot establish end-to-end wall time. An absent query, missing field, negative value or overflow leaves the respective total unavailable. The overview also provides labelled UDF subtotals across reporting queries with coverage counts. Zero is a measurement.
 
-The Statement tab lists query-level waits separately, sorted by WaitTimeMs. Operator time displays reported CPU and elapsed counters, which can include input work. Aggregated time uses supported subtree metrics. The larger available duration sets the display order and colour. This comparison is a navigation aid. It never adds CPU to elapsed time. Avoid summing these across operators. The Statement tab groups unavailable self CPU reasons so a single failed serial coverage check is visible even when it affects many nodes.
+The Statement tab lists query-level waits separately, sorted by WaitTimeMs. Operator time displays self CPU and elapsed time. Aggregated time uses supported subtree metrics. Raw counters display the original reported intervals. The larger available duration sets the display order and colour. This comparison is a navigation aid. It never adds CPU to elapsed time. Avoid summing these across operators. The Statement tab groups unavailable self CPU reasons so a single failed serial coverage check is visible even when it affects many nodes.
 
 ## Evidence and scope
 
@@ -46,14 +46,23 @@ Before expanding coverage, compare more controlled captures with known profiling
 
 ## Serial execution
 
-Call `TimingAnalyser.Analyse(statement, query)` with the exact QueryStatistics instance from statement.Queries. Query identity matters because two cursor operations can have identical statistics. Each result retains the original operator and separate ReportedMs, SelfMs and SubtreeMs metrics for CPU and elapsed time. Metric<T> carries a reliability category and provenance. Unavailable metrics always include an explanation. Estimated is available for future models and is never used as a fallback for missing timings.
+Call `TimingAnalyser.Analyse(statement, query)` with the exact QueryStatistics instance from statement.Queries. Query identity matters because two cursor operations can have identical statistics. Each result retains the original operator and separate ReportedMs, SelfMs and SubtreeMs metrics for CPU and elapsed time. Metric<T> carries a reliability category and provenance. Unavailable metrics always include an explanation. Estimates require an explicit opt-in and never replace absent measurements.
 
-Serial analysis requires one complete parent-first tree, query DOP 0 or 1, explicit Parallel=false everywhere, no exchanges, and one thread 0 record with one execution in actual row or batch mode on every node. DOP 0 alone proves nothing. A missing worker record anywhere blocks attribution throughout the query. Individual missing CPU or elapsed fields are handled separately. Multiple records remain on the source operator without a scalar aggregate.
+Serial analysis requires a single parent-first tree, query DOP 0 or 1, explicit Parallel=false everywhere and no exchanges. Multiple workers, a nonzero or unknown thread ID, or ambiguous topology invalidate serial attribution throughout the query. Missing records, unexecuted branches, repeated internal calls and unknown execution modes block the affected node and calculations requiring its interval. Independent branches retain their evidence. CPU and elapsed are checked separately.
+
+An inclusive measurement at a node can still supply that node's subtree time when its own self time is unavailable. Never skip an uninstrumented child to subtract a deeper descendant. Repeated recognised leaves retain the thread's total across calls. Do not divide or multiply that total for self time or subtract it from a single parent execution. Statement CPU share stays unavailable for repeated calls.
 
 - Recognised scan, seek, lookup, constant and table-valued function leaves use the same reported interval for local and subtree time within the visible plan.
 - With ExclusiveProfileTimeActive=true, internal row-mode self time is reported directly. Internal subtree time remains unavailable. This evidence takes precedence over caller input.
 - With explicit false on a row-mode operator, the measured interval is interpreted as inclusive. With an absent flag the default withholds both internal metrics. Only supply `confirmedInclusiveRowProfile: true` for a capture whose profiling semantics have been independently established. Never set this from server version alone.
+- Serial row mode also supports Table Insert, Clustered Index Insert, Sequence Project and Segment with one direct input and Concatenation with at least two direct inputs.
 - For inclusive unary Hash Match aggregates, Sort, Stream Aggregate, Filter, Top and Compute Scalar with one input, or Nested Loops, Merge Join and Hash Match with two, subtract each direct inclusive child once. The implementation checks the remaining balance before each subtraction to avoid overflow and rejects negative results. Other shapes retain the reported inclusive interval without a self calculation. These rules depend on ordinary synchronous child calls. An XML file cannot prove the precise scheduling or instrumentation of those calls.
+
+### Optional estimates on serial row plans
+
+**Estimate inclusive row times** passes `estimateInclusiveRows: true` to statement analysis. This option defaults off. It applies when the profiling flag is absent and all instrumented operators report row mode in a validated serial tree. A malformed flag blocks this interpretation. Explicit profiling evidence takes precedence. Parallel and mixed-mode plans retain their normal checks. Every assumed inclusive interval and residual is labelled Estimated, with its source and formula. These values cannot supply statement CPU share, diagnostic priority or evidence of material CPU consumption.
+
+For example, an insert reporting 1002 ms CPU above a concatenation reporting 1001 ms has an estimated residual of 1 ms. If the concatenation inputs report 372, 335 and 294 ms, the estimated residual is 0 ms. Each direct input appears once. Never add the enclosing intervals to those inputs. Zero at millisecond resolution does not establish cost-free execution. A negative residual or missing direct input produces no self value.
 
 ### Local verification
 
@@ -87,4 +96,4 @@ DOP above one selects worker analysis. The analyser retains original records on 
 - Compute CPU for each worker first. At every input look up that same thread ID. Never compensate for a negative worker residual with another worker. Block composition through an exchange, a coordinator-only operator, an incomplete worker set or unknown scope. Independently measured local batch CPU can still be available. Sum each CPU metric only when every worker has that metric and the total fits Int64.
 - Self and subtree elapsed time are unavailable in parallel queries. Properties separately shows the maximum of complete nonnegative worker ActualElapsedms counters, excluding thread 0. This is the longest reported interval and can include descendants or waits. Use QueryTimeStats for query elapsed time. Missing CPU alone does not invalidate elapsed counters and vice versa.
 
-The original SerialTimingAnalyser methods forward to TimingAnalyser. Existing clients receive the expanded interpretation. The desktop never forces inclusive profiling when the query flag is absent.
+The original SerialTimingAnalyser methods forward to TimingAnalyser. Existing clients receive the expanded interpretation. The desktop keeps caller-confirmed profiling separate from the optional estimates.

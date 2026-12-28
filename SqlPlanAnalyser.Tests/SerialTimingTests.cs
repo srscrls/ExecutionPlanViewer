@@ -135,14 +135,10 @@ public class SerialTimingTests
     }
 
     [Theory]
-    [InlineData("ActualExecutionMode='Row'", "")]
     [InlineData("Thread='0'", "Thread='1'")]
-    [InlineData("ActualExecutions='1'", "ActualExecutions='0'")]
-    [InlineData("ActualExecutions='1'", "ActualExecutions='2'")]
     [InlineData("Parallel='0'", "Parallel='1'")]
     [InlineData("Parallel='0'", "")]
     [InlineData("Index Scan", "Parallelism")]
-    [InlineData(Worker, "")]
     [InlineData(Worker, Worker + Worker)]
     public async Task RejectsUnsupportedWorkerEvidence(string from, string to)
     {
@@ -154,6 +150,30 @@ public class SerialTimingTests
             Assert.False(string.IsNullOrWhiteSpace(result.Elapsed.SelfMs.UnavailableReason));
         });
         Assert.Equal(10L, results[0].Cpu.ReportedMs.Value);
+    }
+
+    [Theory]
+    [InlineData("ActualExecutionMode='Row'", "")]
+    [InlineData("ActualExecutions='1'", "ActualExecutions='0'")]
+    [InlineData(Worker, "")]
+    public async Task UnusableChildBlocksSubtractionButPreservesMeasuredParentSubtree(string from, string to)
+    {
+        var results = await Run(Leaf.Replace(from, to));
+        Assert.Null(results[0].Cpu.SelfMs.Value);
+        Assert.Equal(20L, results[0].Elapsed.SubtreeMs.Value);
+        Assert.Null(results[1].Elapsed.SubtreeMs.Value);
+        Assert.NotNull(results[1].Cpu.SelfMs.UnavailableReason);
+    }
+
+    [Fact]
+    public async Task RepeatedLeafKeepsItsTotalWithoutSubtractionOrMultiplication()
+    {
+        var results = await Run(Leaf.Replace("ActualExecutions='1'", "ActualExecutions='2'"));
+        Assert.Equal(4L, results[1].Cpu.SelfMs.Value);
+        Assert.Equal(7L, results[1].Elapsed.SubtreeMs.Value);
+        Assert.Contains("2 executions", results[1].Cpu.SelfMs.Provenance);
+        Assert.Null(results[0].Cpu.SelfMs.Value);
+        Assert.Null(results[0].Elapsed.SelfMs.Value);
     }
 
     [Fact]

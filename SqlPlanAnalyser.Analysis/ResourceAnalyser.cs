@@ -6,9 +6,10 @@ namespace SqlPlanAnalyser.Analysis;
 
 public static class ResourceAnalyser
 {
-    public static IReadOnlyList<OperatorAnalysis> AnalyseStatement(PlanStatement statement, CancellationToken token = default)
+    public static IReadOnlyList<OperatorAnalysis> AnalyseStatement(PlanStatement statement, CancellationToken token = default,
+        bool estimateInclusiveRows = false)
     {
-        var timings = TimingAnalyser.AnalyseStatement(statement, token);
+        var timings = TimingAnalyser.AnalyseStatement(statement, token, estimateInclusiveRows);
         var singleQuery = statement.Queries.Count == 1 ? statement.Queries[0] : null;
         var results = new List<OperatorAnalysis>(timings.Count);
         foreach (var timing in timings)
@@ -129,6 +130,10 @@ public static class ResourceAnalyser
         if (!singleQuery) return Ratio.Unavailable(formula, "Requires one query in the statement.");
         if (timing.Operator.Query?.CpuMs is not long cpu || cpu <= 0)
             return Ratio.Unavailable(formula, "Statement CPU is missing or nonpositive.");
+        if (timing.Cpu.SelfMs.Reliability == MetricReliability.Estimated)
+            return Ratio.Unavailable(formula, "Estimated self CPU cannot establish a verified statement share.");
+        if (timing.Operator.Counters is [{ Thread: 0, Executions: > 1 }])
+            return Ratio.Unavailable(formula, "Repeated calls have no verified single-execution share.");
         if (timing.Cpu.SelfMs.Value is not long self)
             return Ratio.Unavailable(formula, timing.Cpu.SelfMs.UnavailableReason!);
         if (self < 0 || self > cpu) return Ratio.Unavailable(formula, "Self CPU falls outside statement CPU.");

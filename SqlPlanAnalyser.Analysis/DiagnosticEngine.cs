@@ -51,7 +51,7 @@ public static class DiagnosticEngine
             Check(new(number, row, row.Operator.Evidence) { Limits = thresholds, Inner = inner });
         }
         return findings.OrderByDescending(f => f.Priority)
-            .ThenByDescending(f => f.Context.Row?.Timing.Cpu.SelfMs.Value)
+            .ThenByDescending(f => f.Context.Row?.VerifiedSelfCpuMs)
             .ThenByDescending(f => f.Context.Row?.Resources.LogicalReads.Value)
             .ThenByDescending(f => f.Context.Row?.Resources.RowsRead.Value).ToArray();
     }

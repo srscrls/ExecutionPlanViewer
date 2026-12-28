@@ -21,7 +21,12 @@ public class ExplorationTests
     public async Task PairedRankingKeepsReportedAndSubtreeTimesSeparate()
     {
         var rows = await Load("SerialSort");
-        var reported = RankingMetric.TimeScopes[0].Rank(rows);
+        var self = RankingMetric.TimeScopes[0].Rank(rows);
+        Assert.Same(rows[1], self[0].Row);
+        Assert.Null(self[1].Position);
+        Assert.Null(self[1].RelativeValue);
+        Assert.Equal(1d, self[0].RelativeValue);
+        var reported = RankingMetric.TimeScopes[2].Rank(rows);
         Assert.Equal(33, reported[0].Cpu!.Value);
         Assert.Equal(33, reported[0].Elapsed!.Value);
         Assert.Equal(33d, reported[0].NumericValue);

@@ -12,7 +12,7 @@ public sealed record DiagnosticContext(int? QueryNumber, OperatorAnalysis? Row, 
     public string Scope => Row is null ? $"Query {QueryNumber} · query-level finding" :
         $"Query {QueryNumber?.ToString() ?? "?"} · Node {Row.Operator.NodeId?.ToString() ?? "?"} · {Row.Operator.Physical} {Row.Operator.Table}".Trim();
 
-    public FindingPriority Priority => Row?.Timing.Cpu.SelfMs.Value >= Limits.HighCpu ||
+    public FindingPriority Priority => Row?.VerifiedSelfCpuMs >= Limits.HighCpu ||
         Row?.Resources.LogicalReads.Value >= Limits.HighReads || Row?.Resources.RowsRead.Value >= Limits.HighRows
         ? FindingPriority.High : FindingPriority.Review;
 }

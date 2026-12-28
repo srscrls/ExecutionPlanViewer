@@ -1,0 +1,99 @@
+using SqlPlanAnalyser.Analysis;
+using SqlPlanAnalyser.ShowPlan;
+
+namespace SqlPlanAnalyser.Tests;
+
+public class PartialTimingTests
+{
+    private static string Node(int id, string name, long? cpu, long elapsed, string children = "", int calls = 1)
+    {
+        var record = cpu == null ? "" : $"""
+            <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualExecutions="{calls}"
+                ActualExecutionMode="Row" ActualCPUms="{cpu}" ActualElapsedms="{elapsed}"/></RunTimeInformation>
+            """;
+        return $"<RelOp NodeId='{id}' PhysicalOp='{name}' Parallel='0'>{record}<Inputs>{children}</Inputs></RelOp>";
+    }
+
+    private static async Task<IReadOnlyList<OperatorAnalysis>> Analyse(string nodes, string flags = "", bool estimate = true)
+    {
+        var xml = $"""
+            <ShowPlanXML><Batch><Statements><StmtSimple>
+            <QueryPlan DegreeOfParallelism="1" {flags}><QueryTimeStats CpuTime="1002" ElapsedTime="1010"/>
+              {nodes}
+            </QueryPlan></StmtSimple></Statements></Batch></ShowPlanXML>
+            """;
+        var plan = await ShowPlanParser.ParseTextAsync(xml);
+        return ResourceAnalyser.AnalyseStatement(plan.Statements.Single(), estimateInclusiveRows: estimate);
+    }
+
+    [Fact]
+    public async Task InsertAndConcatenationCountEachDirectInputOnce()
+    {
+        var inputs = Node(2, "Filter", 372, 378, Node(3, "Table-valued function", 372, 378, calls: 2))
+            + Node(4, "Table Scan", 335, 335) + Node(5, "Table Scan", 294, 296);
+        var tree = Node(0, "Table Insert", 1002, 1010, Node(1, "Concatenation", 1001, 1009, inputs));
+        var strict = await Analyse(tree, estimate: false);
+        Assert.Null(strict[0].Timing.Cpu.SelfMs.Value);
+        Assert.Null(strict[1].Timing.Elapsed.SubtreeMs.Value);
+        Assert.Equal(372, strict[3].Timing.Cpu.SelfMs.Value);
+
+        var rows = await Analyse(tree);
+        Assert.Equal(1002, rows[0].Timing.Cpu.ReportedMs.Value);
+        Assert.Equal(1002, rows[0].Timing.Cpu.SubtreeMs.Value);
+        Assert.Equal(1, rows[0].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(1, rows[0].Timing.Elapsed.SelfMs.Value);
+        Assert.Equal(0, rows[1].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(0, rows[1].Timing.Elapsed.SelfMs.Value);
+        Assert.Equal(1009, rows[1].Timing.Elapsed.SubtreeMs.Value);
+        Assert.Null(rows[2].Timing.Cpu.SelfMs.Value);
+        Assert.Null(rows[0].Resources.StatementCpuPercent.Value);
+        Assert.Null(rows[0].VerifiedSelfCpuMs);
+        Assert.Equal(MetricReliability.Estimated, rows[0].Timing.Cpu.SelfMs.Reliability);
+        Assert.Equal(MetricReliability.Estimated, rows[1].Timing.Elapsed.SubtreeMs.Reliability);
+        Assert.Same(rows[3], RankingMetric.TimeScopes[0].Rank(rows)[0].Row);
+        Assert.Same(rows[0], RankingMetric.TimeScopes[1].Rank(rows)[0].Row);
+    }
+
+    [Fact]
+    public async Task CoverageGapsAffectOnlyDependentMetrics()
+    {
+        var missing = Node(1, "Compute Scalar", null, 0, Node(2, "Table Scan", 2, 4));
+        var measured = Node(3, "Filter", 8, 12, Node(4, "Index Seek", 5, 6));
+        var rows = await Analyse(Node(0, "Concatenation", 15, 18, missing + measured), "ExclusiveProfileTimeActive='false'");
+        Assert.Null(rows[0].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(15, rows[0].Timing.Cpu.SubtreeMs.Value);
+        Assert.Null(rows[1].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(2, rows[2].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(3, rows[3].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(MetricReliability.Derived, rows[3].Timing.Elapsed.SelfMs.Reliability);
+    }
+
+    [Fact]
+    public async Task EstimatedSelfCpuCannotElevateDiagnosticPriority()
+    {
+        var tree = Node(0, "Filter", 999, 999, Node(1, "Table Scan", 1, 1));
+        var row = (await Analyse(tree))[0];
+        Assert.Equal(998, row.Timing.Cpu.SelfMs.Value);
+        var context = new DiagnosticContext(1, row, row.Operator.Evidence);
+        Assert.Equal(FindingPriority.Review, context.Priority);
+        var confirmed = (await Analyse(tree, "ExclusiveProfileTimeActive='false'"))[0];
+        Assert.Equal(FindingPriority.High, (context with { Row = confirmed }).Priority);
+    }
+
+    [Fact]
+    public async Task EstimateNeverOverridesExclusiveMixedOrContradictoryEvidence()
+    {
+        var tree = Node(0, "Table Insert", 10, 14, Node(1, "Table Scan", 11, 12));
+        var rows = await Analyse(tree);
+        Assert.Null(rows[0].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(2, rows[0].Timing.Elapsed.SelfMs.Value);
+        var malformed = await Analyse(tree, "ExclusiveProfileTimeActive='unknown'");
+        Assert.Null(malformed[0].Timing.Elapsed.SelfMs.Value);
+        var exclusive = await Analyse(tree, "ExclusiveProfileTimeActive='true'");
+        Assert.Equal(10, exclusive[0].Timing.Cpu.SelfMs.Value);
+        Assert.Null(exclusive[0].Timing.Elapsed.SubtreeMs.Value);
+        var mixed = await Analyse(Node(0, "Filter", 15, 16,
+            Node(1, "Table Scan", 11, 12).Replace("Row", "Batch")));
+        Assert.Null(mixed[0].Timing.Cpu.SelfMs.Value);
+    }
+}

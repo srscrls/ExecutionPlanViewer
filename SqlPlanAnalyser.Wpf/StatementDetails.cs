@@ -42,7 +42,9 @@ internal static class StatementDetails
         {
             lines.Add("\nOPERATOR TIMING COVERAGE");
             lines.Add($"Reported CPU   {rows.Count(r => r.Timing.Cpu.ReportedMs.Value != null)} of {rows.Count}");
-            lines.Add($"Self CPU   {rows.Count(r => r.Timing.Cpu.SelfMs.Value != null)} of {rows.Count}");
+            lines.Add($"Verified self CPU   {rows.Count(r => r.VerifiedSelfCpuMs != null)} of {rows.Count}");
+            int estimated = rows.Count(r => r.Timing.Cpu.SelfMs.Reliability == MetricReliability.Estimated);
+            if (estimated > 0) lines.Add($"Estimated self CPU   {estimated} of {rows.Count}");
             foreach (var group in rows.Where(r => r.Timing.Cpu.SelfMs.UnavailableReason != null)
                          .GroupBy(r => r.Timing.Cpu.SelfMs.UnavailableReason).OrderByDescending(g => g.Count()))
                 lines.Add($"{group.Count()} affected · {group.Key}");

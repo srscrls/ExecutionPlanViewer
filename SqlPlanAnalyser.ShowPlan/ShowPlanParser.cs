@@ -53,9 +53,11 @@ public static class ShowPlanParser
                     {
                         var stats = Child(element, "QueryTimeStats");
                         var grant = Child(element, "MemoryGrantInfo");
+                        var exclusive = Flag(element, "ExclusiveProfileTimeActive");
                         query = new QueryStatistics(Int(element, "DegreeOfParallelism"), Long(stats, "CpuTime"),
-                            Long(stats, "ElapsedTime"), grant == null ? null : Attributes(grant), Flag(element, "ExclusiveProfileTimeActive"))
+                            Long(stats, "ElapsedTime"), grant == null ? null : Attributes(grant), exclusive)
                         {
+                            InvalidProfileFlag = exclusive == null && Attr(element, "ExclusiveProfileTimeActive") != null,
                             CompileCpuMs = Long(element, "CompileCPU"),
                             CompileElapsedMs = Long(element, "CompileTime"),
                             UdfCpuMs = Long(stats, "UdfCpuTime"),

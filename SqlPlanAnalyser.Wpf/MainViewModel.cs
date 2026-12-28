@@ -30,6 +30,13 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private OperatorFilter filter = OperatorFilter.Choices[0];
     [ObservableProperty] private string search = "";
     [ObservableProperty] private bool availableOnly;
+    [ObservableProperty] private bool estimateInclusiveRows;
+
+    partial void OnEstimateInclusiveRowsChanged(bool value)
+    {
+        CheckFindingsCommand.Cancel();
+        AnalyseCommand.Execute(Statement);
+    }
     [ObservableProperty] private string resultCount = "No operators";
     public IReadOnlyList<RankingMetric> Metrics => RankingMetric.TimeScopes;
     public IReadOnlyList<OperatorFilter> Filters => OperatorFilter.Choices;
@@ -185,13 +192,17 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         if (current == null) return;
         try
         {
-            var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token), token);
+            var estimate = EstimateInclusiveRows;
+            var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token, estimate), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
+            var selected = SelectedRow?.Operator;
             AllRows = analysis;
             OnPropertyChanged(nameof(Summary));
 
             Rows = new(analysis.ToList());
             RefreshOperators();
+            if (selected != null && analysis.FirstOrDefault(r => r.Operator == selected) is { } restored && Rows.Contains(restored))
+                SelectedRow = restored;
             UpdateFolding();
             await CheckFindingsCommand.ExecuteAsync(null);
         }

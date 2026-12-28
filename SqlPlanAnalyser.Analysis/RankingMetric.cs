@@ -11,8 +11,9 @@ public sealed class RankingMetric
     ];
     public static IReadOnlyList<RankingMetric> TimeScopes { get; } =
     [
-        TimePair("Operator time · reported", t => t.ReportedMs),
-        TimePair("Aggregated time · subtree", t => t.SubtreeMs)
+        TimePair("Operator time · self", t => t.SelfMs),
+        TimePair("Aggregated time · subtree", t => t.SubtreeMs),
+        TimePair("Raw counters · reported", t => t.ReportedMs)
     ];
 
     private static RankingMetric TimePair(string name, Func<TimingBreakdown, Metric<long>> select) =>
@@ -83,6 +84,9 @@ public sealed class RankingMetric
             if (entry.Value != null && (result.Count == 0 || !entry.Value.Equals(result[^1].Value)))
                 position = result.Count + 1;
             if (entry.Value != null) entry.Position = position;
+            var maximum = result.Count == 0 ? entry.NumericValue : result[0].NumericValue;
+            if (entry.NumericValue is double value)
+                entry.RelativeValue = maximum > 0 ? value / maximum : 0;
             result.Add(entry);
         }
         return result;

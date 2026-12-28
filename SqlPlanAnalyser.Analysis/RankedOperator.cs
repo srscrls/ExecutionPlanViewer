@@ -15,5 +15,6 @@ public sealed class RankedOperator
     public object Metric { get; }
     internal IComparable? Value { get; }
     public double? NumericValue => Value == null ? null : Convert.ToDouble(Value);
+    public double? RelativeValue { get; internal set; }
     public int? Position { get; internal set; }
 }

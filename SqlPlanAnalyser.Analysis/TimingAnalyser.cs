@@ -5,13 +5,14 @@ namespace SqlPlanAnalyser.Analysis;
 
 public static class TimingAnalyser
 {
-    public static IReadOnlyList<OperatorTiming> AnalyseStatement(PlanStatement statement, CancellationToken token = default)
+    public static IReadOnlyList<OperatorTiming> AnalyseStatement(PlanStatement statement, CancellationToken token = default,
+        bool estimateInclusiveRows = false)
     {
         var results = new Dictionary<PlanOperator, OperatorTiming>();
         foreach (var group in statement.Operators.GroupBy(op => op.Query, ReferenceEqualityComparer.Instance))
         {
             token.ThrowIfCancellationRequested();
-            AnalyseGroup(group.ToArray(), group.First().Query, false, results, token);
+            AnalyseGroup(group.ToArray(), group.First().Query, false, results, token, estimateInclusiveRows);
         }
         return statement.Operators.Select(op => results[op]).ToArray();
     }
@@ -29,10 +30,14 @@ public static class TimingAnalyser
     }
 
     private static void AnalyseGroup(PlanOperator[] nodes, QueryStatistics? query, bool confirmedInclusiveRowProfile,
-        Dictionary<PlanOperator, OperatorTiming> results, CancellationToken token)
+        Dictionary<PlanOperator, OperatorTiming> results, CancellationToken token, bool estimateInclusiveRows = false)
     {
         var parallel = query?.DegreeOfParallelism > 1;
         var rejection = query == null ? null : ValidateExecution(nodes, query, parallel);
+        // Never infer scope from version, matching durations or a partial set of workers.
+        bool estimate = estimateInclusiveRows && rejection == null && !parallel &&
+            query is { ExclusiveProfileTimeActive: null } &&
+            nodes.All(n => n.Counters.Count == 0 || n.Counters[0].ExecutionMode == "Row");
         var workers = new Dictionary<PlanOperator, Dictionary<int, TimingBreakdown>>();
         // ShowPlan stores parents before their inputs. Process children first without recursive calls.
         foreach (var op in nodes.Reverse())
@@ -43,10 +48,11 @@ public static class TimingAnalyser
                 results[op] = AnalyseParallel(op, query!, confirmedInclusiveRowProfile, workers);
                 continue;
             }
-            var cpu = Measure(op, true, query, confirmedInclusiveRowProfile, rejection, Raw(op, true),
-                child => results[child].Cpu, op.Counters.FirstOrDefault()?.ExecutionMode);
-            var elapsed = Measure(op, false, query, confirmedInclusiveRowProfile, rejection, Raw(op, false),
-                child => results[child].Elapsed, op.Counters.FirstOrDefault()?.ExecutionMode);
+            var localRejection = rejection ?? SerialCounterIssue(op);
+            var cpu = Measure(op, true, query, confirmedInclusiveRowProfile, localRejection, Raw(op, true),
+                child => results[child].Cpu, op.Counters.FirstOrDefault()?.ExecutionMode, estimate);
+            var elapsed = Measure(op, false, query, confirmedInclusiveRowProfile, localRejection, Raw(op, false),
+                child => results[child].Elapsed, op.Counters.FirstOrDefault()?.ExecutionMode, estimate);
             results[op] = new(op, cpu, elapsed);
         }
     }
@@ -77,15 +83,26 @@ public static class TimingAnalyser
             var node = $"Node {op.NodeId}";
             if (op.Parallel != false || op.Physical == "Parallelism")
                 return $"{node} is parallel or lacks explicit serial evidence.";
-            if (op.Counters.Count != 1 || op.Counters[0].Thread != 0)
-                return $"{node} requires exactly one runtime record on thread 0. Incomplete serial coverage prevents attribution across this query.";
-            if (op.Counters[0].Executions != 1)
-                return $"{node} requires exactly one reported execution. Repeated or missing executions prevent attribution across this query.";
-            if (op.Counters[0].ExecutionMode is not ("Row" or "Batch"))
-                return $"{node} has missing or unknown actual execution mode.";
+            if (op.Counters.Count > 1 || op.Counters.Any(c => c.Thread != 0))
+                return $"{node} has ambiguous or non-serial worker records.";
         }
         return null;
     }
+
+    private static string? SerialCounterIssue(PlanOperator op)
+    {
+        if (op.Counters.Count == 0) return "This operator has no runtime record.";
+        var counter = op.Counters[0];
+        if (counter.Executions is not > 0) return "This operator has no confirmed execution.";
+        if (counter.ExecutionMode is not ("Row" or "Batch")) return "Missing or unknown actual execution mode.";
+        if (counter.Executions > 1 && !IsLeaf(op))
+            return "Repeated internal calls do not establish comparable input intervals.";
+        return null;
+    }
+
+    private static bool IsLeaf(PlanOperator op) => op.Children.Count == 0 && op.Physical is
+        ("Index Scan" or "Clustered Index Scan" or "Index Seek" or "Clustered Index Seek" or "Table Scan"
+         or "Constant Scan" or "Columnstore Index Scan" or "Table-valued function" or "RID Lookup" or "Key Lookup");
 
     private static Milliseconds Raw(PlanOperator op, bool cpu)
     {
@@ -104,7 +121,7 @@ public static class TimingAnalyser
 
     private static TimingBreakdown Measure(PlanOperator op, bool cpu, QueryStatistics? query,
         bool confirmedInclusive, string? rejection, Milliseconds raw, Func<PlanOperator, TimingBreakdown?> inputFor,
-        string? mode)
+        string? mode, bool estimate = false)
     {
         var source = raw.Provenance;
         var value = raw.Value;
@@ -119,11 +136,11 @@ public static class TimingAnalyser
         if (query == null) return Reject("No enclosing QueryPlan.");
         if (value == null) return Reject(raw.UnavailableReason!);
         if (value < 0) return Reject("Negative runtime counter.");
-        if (op.Children.Count == 0 && op.Physical is ("Index Scan" or "Clustered Index Scan"
-            or "Index Seek" or "Clustered Index Seek" or "Table Scan" or "Constant Scan"
-            or "Columnstore Index Scan" or "Table-valued function" or "RID Lookup" or "Key Lookup"))
+        if (IsLeaf(op))
         {
-            var leaf = Milliseconds.Reported(value.Value, $"{source}, {mode} leaf");
+            var calls = op.Counters.Count == 1 ? op.Counters[0].Executions : null;
+            var basis = calls > 1 ? $"total over {calls} executions" : "single execution";
+            var leaf = Milliseconds.Reported(value.Value, $"{source}, {mode} leaf, {basis}");
             return new(raw, leaf, leaf);
         }
 
@@ -136,7 +153,7 @@ public static class TimingAnalyser
                 long sum = value.Value;
                 foreach (var child in op.Children)
                 {
-                    if (inputFor(child)?.SubtreeMs.Value is not long duration || duration > long.MaxValue - sum)
+                    if (RepeatedSerialInput(child) || inputFor(child)?.SubtreeMs.Value is not long duration || duration > long.MaxValue - sum)
                         return new(raw, self, Milliseconds.Unavailable(source,
                             $"Child {child.NodeId} has incomplete CPU coverage or the sum exceeds Int64."));
                     sum += duration;
@@ -146,24 +163,30 @@ public static class TimingAnalyser
             return new(raw, self, Milliseconds.Unavailable(source,
                 "Exclusive intervals do not establish full subtree coverage."));
         }
-        if (query.ExclusiveProfileTimeActive == null && !confirmedInclusive)
+        if (query.InvalidProfileFlag)
+            return Reject("ExclusiveProfileTimeActive has an invalid value.");
+        if (query.ExclusiveProfileTimeActive == null && !confirmedInclusive && !estimate)
             return Reject("Inclusive profiling is unconfirmed. ExclusiveProfileTimeActive is absent.");
 
-        var scope = query.ExclusiveProfileTimeActive == false
+        var scope = estimate ? "Assumed inclusive serial row profiling. ExclusiveProfileTimeActive is absent."
+            : query.ExclusiveProfileTimeActive == false
             ? "ExclusiveProfileTimeActive=false, row mode" : "caller-confirmed inclusive row profile";
         if (query.DegreeOfParallelism > 1 &&
             (!SupportedInputs(op) || op.Children.Any(c => inputFor(c)?.SubtreeMs.Value == null)))
             return Reject("Incomplete same-worker subtree or exchange boundary.");
-        var subtree = Milliseconds.Reported(value.Value, $"{source}, {scope}");
+        var subtree = estimate ? Milliseconds.Estimated(value.Value, $"{source}, {scope}")
+            : Milliseconds.Reported(value.Value, $"{source}, {scope}");
         TimingBreakdown NoSelf(string reason) => new(raw, Milliseconds.Unavailable(source, reason), subtree);
 
-        if (!SupportedInputs(op))
+        if (!SupportedInputs(op) && !(mode == "Row" && query.DegreeOfParallelism <= 1 && SerialInputs(op)))
             return NoSelf("Unsupported operator shape or duplicate inputs.");
 
         long remaining = value.Value;
         var inputs = new List<string>();
         foreach (var child in op.Children)
         {
+            if (RepeatedSerialInput(child))
+                return NoSelf($"Child {child.NodeId} executed repeatedly. Its interval cannot be matched to this call.");
             if (inputFor(child)?.SubtreeMs.Value is not long duration)
                 return NoSelf($"Child {child.NodeId} has no comparable {field} subtree measurement.");
             if (duration > remaining)
@@ -171,8 +194,9 @@ public static class TimingAnalyser
             remaining -= duration;
             inputs.Add($"node {child.NodeId} ({duration} ms)");
         }
-        return new(raw, Milliseconds.Derived(remaining,
-            $"{source} ({value} ms) minus direct inputs {string.Join(", ", inputs)}, {scope}"), subtree);
+        var formula = $"{source} ({value} ms) minus direct inputs {string.Join(", ", inputs)}, {scope}";
+        return new(raw, estimate ? Milliseconds.Estimated(remaining, formula)
+            : Milliseconds.Derived(remaining, formula), subtree);
     }
 
     private static OperatorTiming AnalyseParallel(PlanOperator op, QueryStatistics query, bool confirmedInclusive,
@@ -244,6 +268,16 @@ public static class TimingAnalyser
         var cpu = new TimingBreakdown(rawCpu, Sum("self", t => t.SelfMs), Sum("subtree", t => t.SubtreeMs));
         return new(op, cpu, elapsed) { LongestWorkerMs = longest };
     }
+
+    private static bool RepeatedSerialInput(PlanOperator child) =>
+        child.Counters is [{ Thread: 0, Executions: > 1 }];
+
+    private static bool SerialInputs(PlanOperator op) => op.Physical switch
+    {
+        "Table Insert" or "Clustered Index Insert" or "Sequence Project" or "Segment" => op.Children.Count == 1,
+        "Concatenation" => op.Children.Count >= 2,
+        _ => false
+    };
 
     private static bool SupportedInputs(PlanOperator op)
     {

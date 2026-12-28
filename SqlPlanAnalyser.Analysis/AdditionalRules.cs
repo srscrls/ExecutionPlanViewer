@@ -3,11 +3,11 @@ namespace SqlPlanAnalyser.Analysis;
 internal static class AdditionalRules
 {
     private static bool Material(OperatorAnalysis row, DiagnosticThresholds limits) =>
-        row.Resources.LogicalReads.Value >= limits.WorkReads || row.Timing.Cpu.SelfMs.Value >= limits.WorkCpu;
+        row.Resources.LogicalReads.Value >= limits.WorkReads || row.VerifiedSelfCpuMs >= limits.WorkCpu;
 
     private static string Work(OperatorAnalysis row) =>
         $"{row.Resources.LogicalReads.Value?.ToString("N0") ?? "unknown"} logical reads, " +
-        $"{row.Timing.Cpu.SelfMs.Value?.ToString("N0") ?? "unknown"} ms self CPU";
+        $"{row.VerifiedSelfCpuMs?.ToString("N0") ?? "unknown"} ms self CPU";
 
     public static DiagnosticFinding? Lookup(DiagnosticContext c)
     {

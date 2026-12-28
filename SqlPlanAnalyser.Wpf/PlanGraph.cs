@@ -20,7 +20,6 @@ public sealed class PlanGraph : FrameworkElement
     private const int CellSize = 3;
     private PlanLayout? graph;
     private PlanOperator? selected;
-    private double maximum;
     private string metricName = "";
     private bool fitted = true;
     private Point pressed, last;
@@ -36,11 +35,6 @@ public sealed class PlanGraph : FrameworkElement
     private static readonly Brush Muted = Paint(78, 101, 120);
     private static readonly Brush BackgroundBrush = Paint(246, 249, 252);
     private static readonly Brush Unknown = Paint(203, 213, 224);
-    private static readonly Brush[] Heat =
-    [
-        Paint(109, 207, 190), Paint(175, 219, 157), Paint(250, 217, 113),
-        Paint(255, 169, 91), Paint(244, 107, 83)
-    ];
     private static readonly Typeface Regular = new("Segoe UI");
     private static readonly Typeface Bold = new("Segoe UI Semibold");
 
@@ -115,16 +109,9 @@ public sealed class PlanGraph : FrameworkElement
     {
         matches.Clear();
         metricName = name;
-        maximum = 0;
-        foreach (var entry in ranking)
-        {
-            matches.Add(entry.Row.Operator, entry);
-            maximum = Math.Max(maximum, Value(entry) ?? 0);
-        }
+        foreach (var entry in ranking) matches.Add(entry.Row.Operator, entry);
         InvalidateVisual();
     }
-
-    private static double? Value(RankedOperator? rank) => rank?.NumericValue;
 
     private static string Time(string label, Metric<long>? metric)
     {
@@ -323,8 +310,7 @@ public sealed class PlanGraph : FrameworkElement
             var b = node.Bounds;
             var rect = new Rect(b.X, b.Y, b.Width, b.Height);
             var rank = matches.GetValueOrDefault(node.Operator);
-            var value = Value(rank);
-            var heat = HeatBrush(value);
+            var heat = RankHeatConverter.Colour(rank?.RelativeValue);
             if (rank == null) dc.PushOpacity(.32);
             var alerts = findings.GetValueOrDefault(node.Operator);
             var pen = node.Operator == selected ? highlight : outline;
@@ -369,13 +355,6 @@ public sealed class PlanGraph : FrameworkElement
         dc.Pop();
     }
 
-    private Brush HeatBrush(double? value)
-    {
-        if (value == null) return Unknown;
-        var intensity = maximum > 0 ? value.Value / maximum : 0;
-        return Heat[Math.Min(Heat.Length - 1, (int)(intensity * Heat.Length))];
-    }
-
     private static (int X, int Y) Cell(double x, double y) =>
         ((int)Math.Floor(x / CellSize), (int)Math.Floor(y / CellSize));
 
@@ -402,7 +381,7 @@ public sealed class PlanGraph : FrameworkElement
         foreach (var (cell, node) in overview)
         {
             var entry = matches.GetValueOrDefault(node.Operator);
-            var fill = entry == null ? Brushes.Gainsboro : HeatBrush(Value(entry));
+            var fill = entry == null ? Brushes.Gainsboro : RankHeatConverter.Colour(entry.RelativeValue);
             dc.DrawRectangle(fill, null, new Rect(cell.X * CellSize, cell.Y * CellSize, CellSize, CellSize));
         }
         if (selected != null && layout.Find(selected) is { } target)
