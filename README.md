@@ -26,6 +26,14 @@ The statement picker uses batch number and position because statement and node I
 
 Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The sort reports 33 ms. Its profiling flag is absent, so the grid withholds self time. The leaf reports 10 ms. Properties preserves the individual worker records and shows the longest supported worker interval. Parallel CPU totals require complete worker evidence. Operator wall-clock time remains unavailable for parallel queries.
 
+## Explore a statement
+
+- **Rank by** orders the left list from largest to smallest. The initial metric is self CPU. For an estimated plan, choose estimated rows or estimated subtree cost. Equal values share a rank and retain plan order. A dash in the rank column means the metric is unavailable. **Ranked only** hides these entries while keeping measured zeroes.
+- **Ctrl+F** focuses Search. Enter `scan items` in the Actual fixture to match the operator and table together, or `#1` to match an exact node ID. Terms are case-insensitive and can match physical and logical names, database, schema, table, index and output columns.
+- Use the filter beside Search to narrow both views by warnings, predicates, parallelism, actual execution mode or missing runtime records. The rank numbers reflect the matching set. **Clear filters** resets the search, operator filter and Ranked only option.
+- Selecting an entry in either view brings it into view in the other and updates Properties and XML. Grid sorting is independent of rank order. A selection survives filtering when it still matches. If no operators match, both details tabs clear.
+- **Columns** offers timing and resource presets, grouped checkboxes and **Show all columns**. Node ID and physical operator remain pinned. Drag headers to rearrange optional columns and drag the panel dividers to resize. Column choices last for this window session.
+
 ## Scope
 
 The parser reads a complete XML tree in memory. Operator XML preserves the source elements and attributes with regenerated formatting. Typed fields cover common ShowPlan structures and the first local Object. Consult XML for other details. See [capture validation](VALIDATION.md) for tested SQL Server builds and [timing semantics](TIMING.md) for interpretation limits.

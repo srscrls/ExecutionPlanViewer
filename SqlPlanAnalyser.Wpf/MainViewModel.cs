@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Data;
 using System.Xml;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,7 +13,17 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private string status = "Open a .sqlplan file to inspect its statements.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
-    [ObservableProperty] private IReadOnlyList<OperatorAnalysis> rows = [];
+    private IReadOnlyList<OperatorAnalysis> allRows = [];
+    [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
+    [ObservableProperty] private IReadOnlyList<RankedOperator> ranking = [];
+    [ObservableProperty] private RankingMetric rankBy = RankingMetric.Choices[0];
+    [ObservableProperty] private OperatorFilter filter = OperatorFilter.Choices[0];
+    [ObservableProperty] private string search = "";
+    [ObservableProperty] private bool availableOnly;
+    [ObservableProperty] private string resultCount = "No operators";
+    public IReadOnlyList<RankingMetric> Metrics => RankingMetric.Choices;
+    public IReadOnlyList<OperatorFilter> Filters => OperatorFilter.Choices;
+    public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
     [ObservableProperty] private string details = "";
     [ObservableProperty] private string operatorXml = "";
@@ -44,8 +55,36 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     partial void OnStatementChanged(PlanStatement? value)
     {
         SelectedRow = null;
-        Rows = [];
+        allRows = [];
+        Ranking = [];
+        Rows = new(new List<OperatorAnalysis>());
+        ResultCount = value == null ? "No operators" : "Analysing…";
         AnalyseCommand.Execute(value);
+    }
+
+    partial void OnSearchChanged(string value) => RefreshOperators();
+    partial void OnFilterChanged(OperatorFilter value) => RefreshOperators();
+    partial void OnAvailableOnlyChanged(bool value) => RefreshOperators();
+    partial void OnRankByChanged(RankingMetric value) => RefreshOperators();
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        Search = "";
+        Filter = Filters[0];
+        AvailableOnly = false;
+    }
+
+    private void RefreshOperators()
+    {
+        var previous = SelectedRow;
+        Ranking = RankBy.Rank(Filter.Apply(allRows, Search), AvailableOnly);
+        var visible = Ranking.Select(r => r.Row).ToHashSet(ReferenceEqualityComparer.Instance);
+        Rows.Filter = item => visible.Contains(item);
+        SelectedRow = visible.Contains(previous) ? previous : Rows.Cast<OperatorAnalysis>().FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedRank));
+        var ranked = Ranking.Count(r => r.Position.HasValue);
+        ResultCount = $"{Ranking.Count:N0} of {allRows.Count:N0} operators   ·   {ranked:N0} ranked";
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -56,8 +95,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         {
             var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
-            Rows = analysis;
-            SelectedRow = Rows.FirstOrDefault();
+            allRows = analysis;
+            Rows = new(analysis.ToList());
+            RefreshOperators();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -67,6 +107,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
 
     partial void OnSelectedRowChanged(OperatorAnalysis? value)
     {
+        OnPropertyChanged(nameof(SelectedRank));
         OperatorXml = "";
         Details = value == null ? "" : Describe(value);
         LoadXmlCommand.Execute(value?.Operator);

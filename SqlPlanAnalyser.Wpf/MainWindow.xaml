@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:SqlPlanAnalyser.Wpf"
  xmlns:edit="http://icsharpcode.net/sharpdevelop/avalonedit"
- Title="SqlPlanAnalyser" Width="1250" Height="760" MinWidth="780" MinHeight="450"
+ Title="SqlPlanAnalyser" Width="1400" Height="820" MinWidth="950" MinHeight="540"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
  <Window.Resources>
   <DataTemplate x:Key="MetricCell">
@@ -49,28 +49,83 @@
   </DockPanel>
   <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="18,10" TextWrapping="Wrap"/>
   <TextBlock DockPanel.Dock="Top" Text="Statement" FontWeight="SemiBold" Margin="18,14,0,6"/>
-  <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Statements}" SelectedItem="{Binding Statement}"
+  <ComboBox x:Name="Statements" DockPanel.Dock="Top" ItemsSource="{Binding Statements}" SelectedItem="{Binding Statement}"
             DisplayMemberPath="Label" Padding="8" Margin="18,0,18,12"/>
+  <Grid DockPanel.Dock="Top" Margin="18,0,18,14">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition/>
+    <ColumnDefinition Width="Auto"/>
+    <ColumnDefinition Width="Auto"/>
+    <ColumnDefinition Width="Auto"/>
+    <ColumnDefinition Width="Auto"/>
+   </Grid.ColumnDefinitions>
+   <DockPanel>
+    <Label Target="{Binding ElementName=SearchBox}" Content="_Search" VerticalAlignment="Center"/>
+    <TextBox x:Name="SearchBox" Padding="8,5" VerticalContentAlignment="Center"
+             Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=180}"
+             ToolTip="Match operator, object, index or output column. Use #12 for exact node ID. Ctrl+F to search."/>
+   </DockPanel>
+   <ComboBox Grid.Column="1" Width="188" Margin="10,0" Padding="7" ItemsSource="{Binding Filters}"
+             SelectedItem="{Binding Filter}" DisplayMemberPath="Name" AutomationProperties.Name="Filter operators"/>
+   <CheckBox Grid.Column="2" VerticalAlignment="Center" Content="Ranked only" IsChecked="{Binding AvailableOnly}"
+             ToolTip="Hide operators without a value for the selected ranking metric"/>
+   <Button Grid.Column="3" Margin="12,0" Padding="12,3" Command="{Binding ClearFiltersCommand}" Content="Clear filters"/>
+   <Menu Grid.Column="4" Background="#DEE7F0" VerticalContentAlignment="Center">
+    <MenuItem x:Name="ColumnMenu" Header="_Columns ▾" Padding="12,7"/>
+   </Menu>
+  </Grid>
   <Grid Margin="18,0">
    <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="266" MinWidth="200"/>
+    <ColumnDefinition Width="10"/>
     <ColumnDefinition Width="7*" MinWidth="350"/>
     <ColumnDefinition Width="10"/>
     <ColumnDefinition Width="3*" MinWidth="280"/>
    </Grid.ColumnDefinitions>
    <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold"
-               Text="{Binding Statement.Operators.Count, StringFormat=Operators ({0}), FallbackValue=Operators}"/>
+    <TextBlock DockPanel.Dock="Top" Text="Rank by" FontWeight="SemiBold" Margin="0,6,0,8"/>
+    <ComboBox x:Name="RankMetric" DockPanel.Dock="Top" Padding="7" Margin="0,0,0,8"
+              ItemsSource="{Binding Metrics}" DisplayMemberPath="Name" SelectedItem="{Binding RankBy}"
+              AutomationProperties.Name="Ranking metric"/>
+    <ListBox x:Name="RankList" ItemsSource="{Binding Ranking}" SelectedItem="{Binding SelectedRank, Mode=OneWay}"
+             HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             VirtualizingPanel.VirtualizationMode="Recycling" BorderBrush="#CBD6E0" IsSynchronizedWithCurrentItem="False">
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <Grid Margin="4,7">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="34"/>
+         <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+        <TextBlock Text="{Binding Position, TargetNullValue=—}" FontWeight="SemiBold" />
+        <TextBlock Grid.Column="1" Text="{Binding Row.Operator.Physical, TargetNullValue=Unknown}"
+                   TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+        <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+         <ContentPresenter DockPanel.Dock="Right" Content="{Binding Metric}" ContentTemplate="{StaticResource MetricCell}"/>
+         <TextBlock Text="{Binding Row.Operator.NodeId, StringFormat=Node {0}, TargetNullValue=No ID}" FontSize="12"/>
+         <TextBlock Text="{Binding Row.Operator.Table}" Margin="6,0,0,0" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+       </Grid>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+   </DockPanel>
+   <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+   <DockPanel Grid.Column="2">
+    <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold" Text="{Binding ResultCount}"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
                Text="Time in ms    ·    R  Reported     D  Derived     E  Estimated     ?  Unavailable    ·    Hover for details"/>
-    <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" FrozenColumnCount="2"
+    <DataGrid x:Name="OperatorGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" FrozenColumnCount="2"
+              IsSynchronizedWithCurrentItem="False"
               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
               CanUserSortColumns="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" RowHeight="30" ColumnHeaderHeight="34"
               Background="White" BorderBrush="#CBD6E0" GridLinesVisibility="Horizontal"
               HorizontalGridLinesBrush="#EBF0F5" AlternatingRowBackground="#F7FAFC">
      <DataGrid.Columns>
-      <DataGridTextColumn Header="ID" Binding="{Binding Operator.NodeId}" MinWidth="51"/>
+      <DataGridTextColumn x:Name="IdColumn" Header="ID" Binding="{Binding Operator.NodeId}" MinWidth="51" CanUserReorder="False"/>
 
-      <DataGridTextColumn Header="Physical operator" Binding="{Binding Operator.Physical}" MinWidth="171"/>
+      <DataGridTextColumn x:Name="PhysicalColumn" Header="Physical operator" Binding="{Binding Operator.Physical}" Width="176" MinWidth="120" CanUserReorder="False"/>
       <local:MetricColumn Header="Self elapsed" MetricPath="Timing.Elapsed.SelfMs" Width="124" CellTemplate="{StaticResource MetricCell}"/>
       <local:MetricColumn Header="Self CPU" MetricPath="Timing.Cpu.SelfMs" Width="115" CellTemplate="{StaticResource MetricCell}"/>
       <local:MetricColumn Header="Subtree elapsed" MetricPath="Timing.Elapsed.SubtreeMs" Width="148" CellTemplate="{StaticResource MetricCell}"/>
@@ -104,8 +159,8 @@
      </DataGrid.Columns>
     </DataGrid>
    </DockPanel>
-   <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
-   <TabControl Grid.Column="2">
+   <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
+   <TabControl Grid.Column="4">
     <TabItem Header="Properties" Padding="12,6">
      <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="10"
               VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>

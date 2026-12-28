@@ -16,7 +16,7 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 ## 4. Desktop exploration
 
-Add sortable expensive operators, search and linked selection. Build horizontal and vertical layouts in Visualisation. Render visible nodes with DrawingVisual, metric colours, timing labels and row-weighted flow lines. Add pan, zoom, fit, minimap, subtree collapse and semantic zoom. Measure responsiveness with thousands of operators.
+The ranked list and grid now share search, filters and linked selection. The grid supports individual column choices and presets. Next, build horizontal and vertical layouts in Visualisation. Render visible nodes with DrawingVisual, metric colours, timing labels and row-weighted flow lines. Link graph selection to the operator explorer. Add pan, zoom, fit, minimap, subtree collapse and semantic zoom. Measure responsiveness with thousands of operators.
 
 Add SQL, filterable virtualised statistics, findings and full XML tabs.
 
