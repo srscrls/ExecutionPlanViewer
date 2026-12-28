@@ -19,6 +19,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     private readonly SubtreeFolding folding = new();
     [ObservableProperty] private bool autoCollapse;
     [ObservableProperty] private IReadOnlyList<OperatorAnalysis> allRows = [];
+    [ObservableProperty] private IReadOnlyList<DiagnosticFinding> findings = [];
+    [ObservableProperty] private string findingStatus = "Open a plan to check for findings.";
     public string FoldLabel => SelectedRow != null && folding.IsCollapsed(SelectedRow.Operator) ? "Expand" : "Collapse";
     public string GraphCount => Layout == null ? "" : $"{Layout.Nodes.Count:N0} visible";
     [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
@@ -65,6 +67,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         SelectedRow = null;
         folding.Clear();
         AllRows = [];
+        Findings = [];
+        FindingStatus = value == null ? "Select a statement." : "Checking this statement…";
         Ranking = [];
         Rows = new(new List<OperatorAnalysis>());
         ResultCount = value == null ? "No operators" : "Analysing…";
@@ -177,9 +181,18 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         if (current == null) return;
         try
         {
-            var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token), token);
+            var (analysis, diagnostics) = await Task.Run(() =>
+            {
+                var rows = ResourceAnalyser.AnalyseStatement(current, token);
+                return (rows, DiagnosticEngine.Evaluate(current, rows, token));
+            }, token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
             AllRows = analysis;
+            Findings = diagnostics;
+            FindingStatus = diagnostics.Count > 0 ? "All operators · highest priority first"
+                : "No findings met the review thresholds.";
+            if (!analysis.Any(r => r.Operator.Counters.Count > 0))
+                FindingStatus += " No runtime counters. Only XML warnings and conversions can be checked.";
             Rows = new(analysis.ToList());
             RefreshOperators();
             UpdateFolding();

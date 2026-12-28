@@ -19,12 +19,16 @@ Alternatively open SqlPlanAnalyser.slnx in a .NET 10 capable Visual Studio and s
 
 1. Choose **Open plan** and open [Actual.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Actual.sqlplan).
 2. Click a column header to sort. Select the scan and inspect the two runtime records under **Properties**. The first worker reports zero physical reads. The second omits that counter.
-3. Open **Operator XML** to inspect the selected subtree with syntax highlighting.
+3. Open **XML** to inspect the selected subtree with syntax highlighting.
 4. Open [Estimated.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Estimated.sqlplan). Choose the second entry for the seek inside the procedure. The outer EXECUTE has no operators of its own.
 
 The statement picker uses batch number and position because statement and node IDs can repeat. The grid shows self, subtree and raw elapsed and CPU milliseconds. Scroll horizontally for statement CPU share, estimated and actual rows, cardinality error, read ratios, per-execution averages and worker skew. See [operator metrics](METRICS.md) for formulas and scope. Click a header to sort numerically. The ID and physical operator stay visible during horizontal scrolling. R means reported, D derived, E estimated and ? unavailable. A dash is distinct from zero. Hover over a timing cell or select a row and read Properties for its source, calculation or reason for being unavailable.
 
 Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The sort reports 33 ms. Its profiling flag is absent, so the grid withholds self time. The leaf reports 10 ms. Properties preserves the individual worker records and shows the longest supported worker interval. Parallel CPU totals require complete worker evidence. Operator wall-clock time remains unavailable for parallel queries.
+
+## Review automatic findings
+
+Choose **Findings** in the right panel to see prioritised checks for cardinality errors, excessive rows read, tempdb spills, implicit conversions and worker skew. Each entry shows its evidence and a suggested check. **Locate operator** reveals the affected node in the graph, grid and ranked list. Query-level warnings remain separate. Try the [five-finding example](SqlPlanAnalyser.Tests/Fixtures/Diagnostics.sqlplan) and see [diagnostic rules](DIAGNOSTICS.md) for thresholds and limitations.
 
 ## Explore a statement
 

@@ -15,6 +15,7 @@ public sealed record ResourceMetrics
     public required Metric<double> ReportedCpuMsPerExecution { get; init; }
     public required Metric<double> ReportedElapsedMsPerExecution { get; init; }
     public required Metric<double> EstimatedRows { get; init; }
+    public required Metric<double> ComparableRows { get; init; }
     public required Metric<double> CardinalityErrorFactor { get; init; }
     public required Metric<double> RowsReadPerRow { get; init; }
     public required Metric<double> RowSkew { get; init; }

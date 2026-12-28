@@ -2,6 +2,7 @@ namespace SqlPlanAnalyser.Core;
 
 public sealed class PlanOperator
 {
+    public PlanEvidence Evidence { get; init; } = PlanEvidence.Empty;
     public QueryStatistics? Query { get; init; }
     public int? NodeId { get; init; }
     public string? Physical { get; init; }

@@ -18,11 +18,11 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit, detail levels, interactive minimap, manual and automatic subtree collapse and optional row-weighted connectors. [Performance profiling](PERFORMANCE.md) covers saved plans and a synthetic stress case. Next, measure allocation costs during analysis and dispatcher time during grid refresh.
 
-Add SQL, filterable virtualised statistics, findings and full XML tabs.
+Add SQL and full plan XML views alongside the current operator grid and findings.
 
 ## 5. Diagnostics
 
-Introduce evidence-based rules for cardinality, excessive reads, lookups, loops, spools, skew, spills, grants, implicit conversions, residual predicates and missing indexes. Rank by measured impact and explain uncertainty. Operator type alone is insufficient evidence.
+The [diagnostic engine](DIAGNOSTICS.md) checks cardinality, excessive reads, worker skew, spills and implicit conversions. Extend coverage to lookups, repeated loops, spools, grants, residual predicates and missing indexes. Rank by measured impact and explain uncertainty. Operator type alone is insufficient evidence.
 
 ## 6. Further exploration
 

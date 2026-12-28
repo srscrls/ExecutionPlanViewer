@@ -7,6 +7,23 @@ namespace SqlPlanAnalyser.Tests;
 
 public class CaptureTests
 {
+    [Theory]
+    [InlineData("SQL_2019_Actual", 3)]
+    [InlineData("SQL_2022_Actual", 2)]
+    [InlineData("SQL_2025_Actual", 2)]
+    public async Task DistinguishesImplicitWarningsAndCoalescesSpillDetails(string name, int spillCount)
+    {
+        using var input = typeof(CaptureTests).Assembly.GetManifestResourceStream(name + ".sqlplan");
+        Assert.NotNull(input);
+        var plan = await ShowPlanParser.ParseAsync(input);
+        var findings = plan.Statements.SelectMany(s =>
+            DiagnosticEngine.Evaluate(s, ResourceAnalyser.AnalyseStatement(s))).ToArray();
+        Assert.Equal(spillCount, findings.Count(f => f.Kind == FindingKind.Spill));
+        var queryWarning = Assert.Single(findings,
+            f => f.Kind == FindingKind.ImplicitConversion && f.Context.Row == null);
+        Assert.Equal(21, queryWarning.Context.Evidence.Conversions.Count);
+    }
+
     [Fact]
     public async Task AdaptiveScanConcentratesRowsButDistributesCpu()
     {

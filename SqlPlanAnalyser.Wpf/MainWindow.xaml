@@ -219,13 +219,54 @@
    </Grid>
    <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
    <TabControl Grid.Column="4">
-    <TabItem Header="Properties" Padding="12,6">
+    <TabItem Header="Properties" Padding="7,6">
      <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="10"
               VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
     </TabItem>
-    <TabItem Header="Operator XML" Padding="12,6" IsSelected="{Binding ShowXml, Mode=TwoWay}">
+    <TabItem Header="XML" Padding="7,6" ToolTip="Operator XML" IsSelected="{Binding ShowXml, Mode=TwoWay}">
      <edit:TextEditor x:Name="XmlEditor" IsReadOnly="True" ShowLineNumbers="True" SyntaxHighlighting="XML"
                       FontFamily="Consolas" FontSize="13"/>
+    </TabItem>
+    <TabItem Padding="7,6">
+     <TabItem.Header>
+      <TextBlock Text="{Binding Findings.Count, StringFormat=Findings ({0})}"/>
+     </TabItem.Header>
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Text="{Binding FindingStatus}" Margin="10" TextWrapping="Wrap" FontSize="13"/>
+      <ListBox x:Name="FindingList" ItemsSource="{Binding Findings}" HorizontalContentAlignment="Stretch" BorderThickness="0"
+               VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               VirtualizingPanel.ScrollUnit="Pixel">
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <Border BorderBrush="#CBD6E0" BorderThickness="0,0,0,1" Padding="6,10">
+          <StackPanel>
+           <TextBlock TextWrapping="Wrap" FontWeight="SemiBold">
+            <Run Text="{Binding Priority, Mode=OneWay}"/> · <Run Text="{Binding Title, Mode=OneWay}"/>
+           </TextBlock>
+           <TextBlock Text="{Binding Context.Scope}" FontSize="13" TextWrapping="Wrap" Margin="0,4"/>
+           <TextBlock Text="{Binding Evidence}" TextWrapping="Wrap"/>
+           <TextBlock Text="{Binding Impact}" TextWrapping="Wrap" FontSize="12"/>
+           <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,5">
+            <Run Text="{Binding ReliabilityLabel, Mode=OneWay}"/> · <Run Text="{Binding Source, Mode=OneWay}"/>
+           </TextBlock>
+           <TextBlock Text="{Binding Recommendation}" TextWrapping="Wrap"/>
+           <Button Content="Locate operator" Click="LocateFinding" HorizontalAlignment="Left" Padding="9,4" Margin="0,8,0,0">
+            <Button.Style>
+             <Style TargetType="Button">
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Context.Row}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </Button.Style>
+           </Button>
+          </StackPanel>
+         </Border>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+     </DockPanel>
     </TabItem>
    </TabControl>
   </Grid>

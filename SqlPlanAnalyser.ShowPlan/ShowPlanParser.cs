@@ -39,7 +39,10 @@ public static class ShowPlanParser
                         var stats = Child(element, "QueryTimeStats");
                         var grant = Child(element, "MemoryGrantInfo");
                         query = new QueryStatistics(Int(element, "DegreeOfParallelism"), Long(stats, "CpuTime"),
-                            Long(stats, "ElapsedTime"), grant == null ? null : Attributes(grant), Flag(element, "ExclusiveProfileTimeActive"));
+                            Long(stats, "ElapsedTime"), grant == null ? null : Attributes(grant), Flag(element, "ExclusiveProfileTimeActive"))
+                        {
+                            Evidence = ReadEvidence(element.Elements(element.Name.Namespace + "Warnings").Elements())
+                        };
                         queries.Add(query);
                         parent = null;
                     }
@@ -82,6 +85,7 @@ public static class ShowPlanParser
         var obj = local.FirstOrDefault(e => e.Name.LocalName == "Object");
         return new()
         {
+            Evidence = ReadEvidence(local),
             Query = query, Parent = parent, NodeId = Int(node, "NodeId"),
             Physical = Attr(node, "PhysicalOp"), Logical = Attr(node, "LogicalOp"),
             Database = Attr(obj, "Database"), Schema = Attr(obj, "Schema"),
@@ -105,6 +109,33 @@ public static class ShowPlanParser
                 (e.Name.LocalName == "Convert" && Flag(e, "Implicit") == true)).Select(e => e.ToString()).ToArray(),
             ReadXml = () => node.ToString()
         };
+    }
+
+    private static PlanEvidence ReadEvidence(IEnumerable<XElement> elements)
+    {
+        var spills = new List<SpillEvidence>();
+        var conversions = new HashSet<ConversionEvidence>();
+        foreach (var e in elements)
+        {
+            var name = e.Name.LocalName;
+            if (name == "Convert" && Flag(e, "Implicit") == true)
+            {
+                var predicate = e.Ancestors().TakeWhile(a => a.Name.LocalName != "RelOp")
+                    .Any(a => a.Name.LocalName is "Predicate" or "SeekPredicates" or "Residual" or "ProbeResidual"
+                        or "PassThru" or "StartupExpressionPredicate");
+                var expression = Attr(e.Parent, "ScalarString") ?? $"Implicit conversion to {Attr(e, "DataType") ?? "unspecified type"}";
+                conversions.Add(new(expression, null, predicate, false));
+            }
+            if (e.Parent?.Name.LocalName != "Warnings") continue;
+            if (name == "PlanAffectingConvert" && Attr(e, "Expression") is string text &&
+                text.TrimStart().StartsWith("CONVERT_IMPLICIT(", StringComparison.OrdinalIgnoreCase))
+                conversions.Add(new(text, Attr(e, "ConvertIssue"), false, true));
+            if (name == "SpillOccurred" && Flag(e, "Detail") == false) continue;
+            if (name is "SpillToTempDb" or "SpillOccurred" or "SortSpillDetails" or "HashSpillDetails" or "ExchangeSpillDetails")
+                spills.Add(new(name, Long(e, "SpillLevel"), Long(e, "SpilledThreadCount"),
+                    Long(e, "WritesToTempDb"), Long(e, "ReadsFromTempDb")));
+        }
+        return spills.Count == 0 && conversions.Count == 0 ? PlanEvidence.Empty : new(spills, conversions.ToArray());
     }
 
     private static XElement? Child(XElement e, string name) => e.Element(e.Name.Namespace + name);

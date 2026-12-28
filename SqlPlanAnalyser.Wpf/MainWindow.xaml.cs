@@ -70,6 +70,16 @@ public partial class MainWindow : Window
     private void FitPlan(object sender, RoutedEventArgs e) => Graph.Fit();
     private void LocateNode(object sender, RoutedEventArgs e) => Graph.FocusSelection();
 
+    private void LocateFinding(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: DiagnosticFinding { Context.Row: { } row } } &&
+            DataContext is MainViewModel model)
+        {
+            model.SelectNode(row.Operator);
+            Graph.FocusSelection();
+        }
+    }
+
     private void ConfigureColumns()
     {
         var groups = new Dictionary<string, MenuItem>();

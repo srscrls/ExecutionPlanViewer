@@ -98,7 +98,7 @@ public static class ResourceAnalyser
             LogicalReadsPerExecution = Average(logical), PhysicalReadsPerExecution = Average(physical),
             ReportedCpuMsPerExecution = Average(timing.Cpu.ReportedMs),
             ReportedElapsedMsPerExecution = Average(timing.Elapsed.ReportedMs),
-            CardinalityErrorFactor = ErrorFactor(comparable, estimate),
+            ComparableRows = comparable, CardinalityErrorFactor = ErrorFactor(comparable, estimate),
             RowsReadPerRow = ReadRatio(read, rows),
             RowSkew = Skew("ActualRows", c => c.Rows, rows),
             CpuSkew = Skew("ActualCPUms", c => c.CpuMs, Total("ActualCPUms", c => c.CpuMs), timingCounter: true),
