@@ -10,7 +10,7 @@ Actual and estimated samples from 2019, 2022 and 2025 passed [capture validation
 
 ## 3. Trustworthy metrics
 
-The initial serial row-mode analyser and reliability model are implemented in Analysis. Integrate these metrics into the inspector and validate the [timing decision table](TIMING.md) against controlled captures by profiling configuration and ExclusiveProfileTimeActive. Extend calculation tests to batch mode, mixed pipelines and parallel execution. Retain reported counters. Expose individual and cumulative CPU and elapsed time only when supported, with provenance and reliability. Mark ambiguous results unavailable. Never sum parallel elapsed times as wall time.
+The initial serial row-mode analyser and reliability model are implemented in Analysis. The operator grid displays reliability and unavailable reasons. Validate the [timing decision table](TIMING.md) against controlled captures by profiling configuration and ExclusiveProfileTimeActive. Extend calculation tests to batch mode, mixed pipelines and parallel execution. Retain reported counters. Expose individual and cumulative CPU and elapsed time only when supported, with provenance and reliability. Mark ambiguous results unavailable. Never sum parallel elapsed times as wall time.
 
 Add statement CPU shares, row estimation errors, rows read versus returned, per-execution averages and worker skew. Validate zero denominators and partial counters.
 

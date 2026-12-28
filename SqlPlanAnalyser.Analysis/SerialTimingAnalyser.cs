@@ -5,6 +5,17 @@ namespace SqlPlanAnalyser.Analysis;
 
 public static class SerialTimingAnalyser
 {
+    public static IReadOnlyList<OperatorTiming> AnalyseStatement(PlanStatement statement, CancellationToken token = default)
+    {
+        var results = new Dictionary<PlanOperator, OperatorTiming>();
+        foreach (var group in statement.Operators.GroupBy(op => op.Query, ReferenceEqualityComparer.Instance))
+        {
+            token.ThrowIfCancellationRequested();
+            AnalyseGroup(group.ToArray(), group.First().Query, false, results, token);
+        }
+        return statement.Operators.Select(op => results[op]).ToArray();
+    }
+
     // Pass the QueryStatistics instance from the statement. Equal statistics can belong to different queries.
     public static IReadOnlyList<OperatorTiming> Analyse(PlanStatement statement, QueryStatistics query,
         bool confirmedInclusiveRowProfile = false)
@@ -12,20 +23,29 @@ public static class SerialTimingAnalyser
         var nodes = statement.Operators.Where(op => ReferenceEquals(op.Query, query)).ToArray();
         if (nodes.Length == 0) return [];
 
-        var rejection = ValidateSerialExecution(nodes, query);
         var results = new Dictionary<PlanOperator, OperatorTiming>();
+        AnalyseGroup(nodes, query, confirmedInclusiveRowProfile, results, default);
+        return nodes.Select(op => results[op]).ToArray();
+    }
+
+    private static void AnalyseGroup(PlanOperator[] nodes, QueryStatistics? query, bool confirmedInclusiveRowProfile,
+        Dictionary<PlanOperator, OperatorTiming> results, CancellationToken token)
+    {
+        var rejection = query == null ? null : ValidateSerialExecution(nodes, query);
         // ShowPlan stores parents before their inputs. Process children first without recursive calls.
         foreach (var op in nodes.Reverse())
         {
+            token.ThrowIfCancellationRequested();
             var cpu = Measure(op, true, query, confirmedInclusiveRowProfile, rejection, results);
             var elapsed = Measure(op, false, query, confirmedInclusiveRowProfile, rejection, results);
             results[op] = new(op, cpu, elapsed);
         }
-        return nodes.Select(op => results[op]).ToArray();
     }
 
     private static string? ValidateSerialExecution(PlanOperator[] nodes, QueryStatistics query)
     {
+        if (nodes.All(op => op.Counters.Count == 0))
+            return "No runtime counters were recorded for this query.";
         if (query.DegreeOfParallelism is not (0 or 1))
             return "Query DOP is missing or outside the supported serial range.";
         if (nodes.Count(op => op.Parent == null) != 1)
@@ -51,16 +71,20 @@ public static class SerialTimingAnalyser
         return expected.Count == 0 ? null : "Some inputs are missing from the operator list.";
     }
 
-    private static TimingBreakdown Measure(PlanOperator op, bool cpu, QueryStatistics query,
+    private static TimingBreakdown Measure(PlanOperator op, bool cpu, QueryStatistics? query,
         bool confirmedInclusive, string? rejection, Dictionary<PlanOperator, OperatorTiming> results)
     {
         var field = cpu ? "ActualCPUms" : "ActualElapsedms";
         var counter = op.Counters.Count == 1 ? op.Counters[0] : null;
         var value = cpu ? counter?.CpuMs : counter?.ElapsedMs;
-        var source = $"Node {op.NodeId}, thread {counter?.Thread}, RunTimeCountersPerThread/@{field}";
+        var source = $"Node {op.NodeId}, thread {counter?.Thread?.ToString() ?? "unknown"}, RunTimeCountersPerThread/@{field}";
         var raw = value is long ms ? Milliseconds.Reported(ms, source)
-            : Milliseconds.Unavailable(source, counter == null
-                ? "No single worker record. Inspect the original counters." : $"{field} is absent.");
+            : Milliseconds.Unavailable(source, op.Counters.Count switch
+            {
+                0 => "This operator has no runtime counters.",
+                1 => $"{field} is absent.",
+                _ => "Multiple worker records. Inspect individual counters in Properties."
+            });
 
         TimingBreakdown Reject(string reason)
         {
@@ -69,6 +93,7 @@ public static class SerialTimingAnalyser
         }
 
         if (rejection != null) return Reject(rejection);
+        if (query == null) return Reject("No enclosing QueryPlan.");
         if (value == null) return Reject(raw.UnavailableReason!);
         if (value < 0) return Reject("Negative runtime counter.");
         if (op.Children.Count == 0 && op.Physical is ("Index Scan" or "Clustered Index Scan"

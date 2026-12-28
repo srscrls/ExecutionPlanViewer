@@ -2,6 +2,7 @@ using System.IO;
 using System.Xml;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SqlPlanAnalyser.Analysis;
 using SqlPlanAnalyser.Core;
 
 namespace SqlPlanAnalyser.Wpf;
@@ -11,7 +12,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private string status = "Open a .sqlplan file to inspect its statements.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
-    [ObservableProperty] private PlanOperator? selectedOperator;
+    [ObservableProperty] private IReadOnlyList<OperatorTiming> rows = [];
+    [ObservableProperty] private OperatorTiming? selectedRow;
     [ObservableProperty] private string details = "";
     [ObservableProperty] private string operatorXml = "";
 
@@ -39,13 +41,35 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         }
     }
 
-    partial void OnStatementChanged(PlanStatement? value) => SelectedOperator = value?.Operators.FirstOrDefault();
+    partial void OnStatementChanged(PlanStatement? value)
+    {
+        SelectedRow = null;
+        Rows = [];
+        AnalyseCommand.Execute(value);
+    }
 
-    partial void OnSelectedOperatorChanged(PlanOperator? value)
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task AnalyseAsync(PlanStatement? current, CancellationToken token)
+    {
+        if (current == null) return;
+        try
+        {
+            var timings = await Task.Run(() => SerialTimingAnalyser.AnalyseStatement(current, token), token);
+            if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
+            Rows = timings;
+            SelectedRow = Rows.FirstOrDefault();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A newer statement selection superseded this result.
+        }
+    }
+
+    partial void OnSelectedRowChanged(OperatorTiming? value)
     {
         OperatorXml = "";
         Details = value == null ? "" : Describe(value);
-        LoadXmlCommand.Execute(value);
+        LoadXmlCommand.Execute(value?.Operator);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -53,17 +77,33 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     {
         if (op == null) return;
         var xml = await Task.Run(op.ReadXml);
-        if (!token.IsCancellationRequested && SelectedOperator == op) OperatorXml = xml;
+        if (!token.IsCancellationRequested && SelectedRow?.Operator == op) OperatorXml = xml;
     }
 
-    private static string Describe(PlanOperator op)
+    private static string Describe(OperatorTiming row)
     {
+        var op = row.Operator;
         var lines = new List<string>();
         void Add(string name, object? value) => lines.Add($"{name}    {value ?? "—"}");
+        void AddMetric(string name, Metric<long> metric)
+        {
+            var label = metric.Reliability == MetricReliability.DirectlyReported ? "Reported" : metric.Reliability.ToString();
+            var value = metric.Value is long ms ? $"{ms:N0} ms" : "—";
+            Add(name, $"{value} · {label}");
+            lines.Add(metric.UnavailableReason ?? metric.Provenance);
+        }
         Add("Node", op.NodeId);
         Add("Parent", op.ParentId);
         Add("Physical", op.Physical);
         Add("Logical", op.Logical);
+        lines.Add("");
+        AddMetric("Self elapsed", row.Elapsed.SelfMs);
+        AddMetric("Subtree elapsed", row.Elapsed.SubtreeMs);
+        AddMetric("Reported elapsed", row.Elapsed.ReportedMs);
+        AddMetric("Self CPU", row.Cpu.SelfMs);
+        AddMetric("Subtree CPU", row.Cpu.SubtreeMs);
+        AddMetric("Reported CPU", row.Cpu.ReportedMs);
+        lines.Add("");
         Add("Database", op.Database);
         Add("Schema", op.Schema);
         Add("Table", op.Table);

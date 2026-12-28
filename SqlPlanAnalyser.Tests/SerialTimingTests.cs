@@ -7,6 +7,41 @@ namespace SqlPlanAnalyser.Tests;
 public class SerialTimingTests
 {
     [Fact]
+    public async Task StatementRowsPreserveOrderAndSeparateQueriesWithIdenticalStatistics()
+    {
+        var xml = $"""
+            <ShowPlanXML><BatchSequence><Batch><Statements><StmtCursor>
+              <QueryPlan DegreeOfParallelism="1">{Leaf}</QueryPlan>
+              {Leaf}
+              <QueryPlan DegreeOfParallelism="1">{Leaf.Replace("ActualCPUms='4'", "ActualCPUms='0'")}</QueryPlan>
+            </StmtCursor></Statements></Batch></BatchSequence></ShowPlanXML>
+            """;
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var statement = Assert.Single((await ShowPlanParser.ParseAsync(input)).Statements);
+        var rows = SerialTimingAnalyser.AnalyseStatement(statement);
+        Assert.Equal(statement.Operators, rows.Select(r => r.Operator));
+        Assert.Equal(4L, rows[0].Cpu.SelfMs.Value);
+        Assert.Equal(4L, rows[1].Cpu.ReportedMs.Value);
+        Assert.Contains("No enclosing QueryPlan", rows[1].Cpu.SelfMs.UnavailableReason);
+        Assert.Equal(0L, rows[2].Cpu.SelfMs.Value);
+        Assert.Throws<OperationCanceledException>(() =>
+            SerialTimingAnalyser.AnalyseStatement(statement, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public async Task StatementRowsExplainMultipleWorkersWithoutCombiningThem()
+    {
+        using var input = typeof(SerialTimingTests).Assembly.GetManifestResourceStream(
+            "SqlPlanAnalyser.Tests.Fixtures.Actual.sqlplan")!;
+        var statement = Assert.Single((await ShowPlanParser.ParseAsync(input)).Statements);
+        var rows = SerialTimingAnalyser.AnalyseStatement(statement);
+        Assert.Contains("no runtime counters", rows[0].Cpu.ReportedMs.UnavailableReason);
+        Assert.Null(rows[1].Elapsed.ReportedMs.Value);
+        Assert.Contains("Multiple worker", rows[1].Elapsed.ReportedMs.UnavailableReason);
+        Assert.Equal(2, rows[1].Operator.Counters.Count);
+    }
+
+    [Fact]
     public async Task ControlledSortPreservesReportedTimesAndRequiresConfirmation()
     {
         using var input = typeof(SerialTimingTests).Assembly.GetManifestResourceStream(

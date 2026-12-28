@@ -4,6 +4,41 @@
  xmlns:edit="http://icsharpcode.net/sharpdevelop/avalonedit"
  Title="SqlPlanAnalyser" Width="1250" Height="760" MinWidth="780" MinHeight="450"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
+ <Window.Resources>
+  <DataTemplate x:Key="TimingCell">
+   <Border Background="Transparent" Padding="6,0" ToolTipService.ShowDuration="30000">
+    <Border.ToolTip>
+     <ToolTip MaxWidth="390">
+      <StackPanel>
+       <TextBlock Text="{Binding Reliability}" FontWeight="SemiBold"/>
+       <TextBlock Text="{Binding UnavailableReason}" TextWrapping="Wrap"/>
+       <TextBlock Text="{Binding Provenance}" TextWrapping="Wrap"/>
+      </StackPanel>
+     </ToolTip>
+    </Border.ToolTip>
+    <DockPanel VerticalAlignment="Center">
+     <Border x:Name="Badge" DockPanel.Dock="Right" CornerRadius="4" Background="#E6EAF0" Width="21" Margin="7,0,0,0">
+      <TextBlock x:Name="Code" Text="?" Foreground="#37465C" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+     </Border>
+     <TextBlock Text="{Binding Value, StringFormat={}{0:N0}, TargetNullValue=—}" TextAlignment="Right"/>
+    </DockPanel>
+   </Border>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding Reliability}" Value="DirectlyReported">
+     <Setter TargetName="Code" Property="Text" Value="R"/>
+     <Setter TargetName="Badge" Property="Background" Value="#D1F4E6"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding Reliability}" Value="Derived">
+     <Setter TargetName="Code" Property="Text" Value="D"/>
+     <Setter TargetName="Badge" Property="Background" Value="#D4E8FF"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding Reliability}" Value="Estimated">
+     <Setter TargetName="Code" Property="Text" Value="E"/>
+     <Setter TargetName="Badge" Property="Background" Value="#FFE6B2"/>
+    </DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+ </Window.Resources>
  <DockPanel>
   <DockPanel DockPanel.Dock="Top" Background="#162E48" LastChildFill="False">
    <TextBlock Text="SqlPlanAnalyser" Foreground="White" FontWeight="SemiBold" FontSize="20" Margin="20,14"/>
@@ -16,28 +51,73 @@
             DisplayMemberPath="Label" Padding="8" Margin="18,0,18,12"/>
   <Grid Margin="18,0">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="3*" MinWidth="350"/>
+    <ColumnDefinition Width="7*" MinWidth="350"/>
     <ColumnDefinition Width="10"/>
-    <ColumnDefinition Width="2*" MinWidth="280"/>
+    <ColumnDefinition Width="3*" MinWidth="280"/>
    </Grid.ColumnDefinitions>
    <DockPanel>
     <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold"
                Text="{Binding Statement.Operators.Count, StringFormat=Operators ({0}), FallbackValue=Operators}"/>
-    <DataGrid ItemsSource="{Binding Statement.Operators}" SelectedItem="{Binding SelectedOperator}"
+    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
+               Text="Time in ms    ·    R  Reported     D  Derived     E  Estimated     ?  Unavailable    ·    Hover for details"/>
+    <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" FrozenColumnCount="2"
               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
               CanUserSortColumns="True" EnableRowVirtualization="True" RowHeight="30" ColumnHeaderHeight="34"
               Background="White" BorderBrush="#CBD6E0" GridLinesVisibility="Horizontal"
               HorizontalGridLinesBrush="#EBF0F5" AlternatingRowBackground="#F7FAFC">
      <DataGrid.Columns>
-      <DataGridTextColumn Header="ID" Binding="{Binding NodeId}" MinWidth="51"/>
-      <DataGridTextColumn Header="Parent" Binding="{Binding ParentId}" MinWidth="83"/>
-      <DataGridTextColumn Header="Physical operator" Binding="{Binding Physical}" MinWidth="171"/>
-      <DataGridTextColumn Header="Logical operator" Binding="{Binding Logical}" MinWidth="163"/>
-      <DataGridTextColumn Header="Est. rows" Binding="{Binding EstimatedRows}" MinWidth="107"/>
-      <DataGridTextColumn Header="Est. read" Binding="{Binding EstimatedRowsRead}" MinWidth="107"/>
-      <DataGridTextColumn Header="Table" Binding="{Binding Table}" MinWidth="75"/>
-      <DataGridTextColumn Header="Index" Binding="{Binding Index}" MinWidth="75"/>
-      <DataGridTextColumn Header="Est. subtree cost" Binding="{Binding EstimatedSubtreeCost}" MinWidth="171"/>
+      <DataGridTextColumn Header="ID" Binding="{Binding Operator.NodeId}" MinWidth="51"/>
+
+      <DataGridTextColumn Header="Physical operator" Binding="{Binding Operator.Physical}" MinWidth="171"/>
+      <DataGridTemplateColumn Header="Self elapsed" SortMemberPath="Elapsed.SelfMs.Value" Width="116">
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <ContentPresenter Content="{Binding Elapsed.SelfMs}" ContentTemplate="{StaticResource TimingCell}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Self CPU" SortMemberPath="Cpu.SelfMs.Value" Width="116">
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <ContentPresenter Content="{Binding Cpu.SelfMs}" ContentTemplate="{StaticResource TimingCell}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Subtree elapsed" SortMemberPath="Elapsed.SubtreeMs.Value" Width="142">
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <ContentPresenter Content="{Binding Elapsed.SubtreeMs}" ContentTemplate="{StaticResource TimingCell}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Subtree CPU" SortMemberPath="Cpu.SubtreeMs.Value" Width="126">
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <ContentPresenter Content="{Binding Cpu.SubtreeMs}" ContentTemplate="{StaticResource TimingCell}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Raw elapsed" SortMemberPath="Elapsed.ReportedMs.Value" Width="116">
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <ContentPresenter Content="{Binding Elapsed.ReportedMs}" ContentTemplate="{StaticResource TimingCell}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTemplateColumn Header="Raw CPU" SortMemberPath="Cpu.ReportedMs.Value" Width="116">
+       <DataGridTemplateColumn.CellTemplate>
+        <DataTemplate>
+         <ContentPresenter Content="{Binding Cpu.ReportedMs}" ContentTemplate="{StaticResource TimingCell}"/>
+        </DataTemplate>
+       </DataGridTemplateColumn.CellTemplate>
+      </DataGridTemplateColumn>
+      <DataGridTextColumn Header="Parent" Binding="{Binding Operator.ParentId}" MinWidth="83"/>
+      <DataGridTextColumn Header="Logical operator" Binding="{Binding Operator.Logical}" MinWidth="163"/>
+      <DataGridTextColumn Header="Est. rows" Binding="{Binding Operator.EstimatedRows}" MinWidth="107"/>
+      <DataGridTextColumn Header="Est. read" Binding="{Binding Operator.EstimatedRowsRead}" MinWidth="107"/>
+      <DataGridTextColumn Header="Table" Binding="{Binding Operator.Table}" MinWidth="75"/>
+      <DataGridTextColumn Header="Index" Binding="{Binding Operator.Index}" MinWidth="75"/>
+      <DataGridTextColumn Header="Est. subtree cost" Binding="{Binding Operator.EstimatedSubtreeCost}" MinWidth="171"/>
      </DataGrid.Columns>
     </DataGrid>
    </DockPanel>

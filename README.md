@@ -22,7 +22,9 @@ Alternatively open SqlPlanAnalyser.slnx in a .NET 10 capable Visual Studio and s
 3. Open **Operator XML** to inspect the selected subtree with syntax highlighting.
 4. Open [Estimated.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Estimated.sqlplan). Choose the second entry for the seek inside the procedure. The outer EXECUTE has no operators of its own.
 
-The statement picker uses batch number and position because statement and node IDs can repeat. Empty cells and dashes mean missing data. Reported CPU and elapsed times remain per thread. No exclusive timing, wall-clock inference or ranking is performed.
+The statement picker uses batch number and position because statement and node IDs can repeat. The six timing columns show self, subtree and raw elapsed and CPU milliseconds. Click a header to sort numerically. The ID and physical operator stay visible during horizontal scrolling. R means reported, D derived, E estimated and ? unavailable. A dash is distinct from zero. Hover over a timing cell or select a row and read Properties for its source, calculation or reason for being unavailable.
+
+Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The sort reports 33 ms. Its profiling flag is absent, so the grid withholds self time. The leaf reports 10 ms. Multiple worker records remain separate in Properties.
 
 ## Scope
 

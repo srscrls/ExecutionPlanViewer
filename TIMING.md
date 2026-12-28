@@ -1,6 +1,6 @@
 # Interpreting SQL Server execution times
 
-The Analysis library implements the serial subset below. The desktop inspector still displays only reported values.
+The Analysis library implements the serial subset below. The operator grid uses AnalyseStatement to display reported, self and subtree times. It never assumes a missing profiling flag confirms inclusive timing.
 
 ## Evidence and scope
 

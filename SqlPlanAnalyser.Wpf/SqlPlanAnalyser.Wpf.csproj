@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SqlPlanAnalyser.Core\SqlPlanAnalyser.Core.csproj" />
     <ProjectReference Include="..\SqlPlanAnalyser.Infrastructure\SqlPlanAnalyser.Infrastructure.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Analysis\SqlPlanAnalyser.Analysis.csproj" />
   </ItemGroup>
 
   <ItemGroup>
