@@ -12,8 +12,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private string status = "Open a .sqlplan file to inspect its statements.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
-    [ObservableProperty] private IReadOnlyList<OperatorTiming> rows = [];
-    [ObservableProperty] private OperatorTiming? selectedRow;
+    [ObservableProperty] private IReadOnlyList<OperatorAnalysis> rows = [];
+    [ObservableProperty] private OperatorAnalysis? selectedRow;
     [ObservableProperty] private string details = "";
     [ObservableProperty] private string operatorXml = "";
 
@@ -54,9 +54,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         if (current == null) return;
         try
         {
-            var timings = await Task.Run(() => TimingAnalyser.AnalyseStatement(current, token), token);
+            var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
-            Rows = timings;
+            Rows = analysis;
             SelectedRow = Rows.FirstOrDefault();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -65,7 +65,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         }
     }
 
-    partial void OnSelectedRowChanged(OperatorTiming? value)
+    partial void OnSelectedRowChanged(OperatorAnalysis? value)
     {
         OperatorXml = "";
         Details = value == null ? "" : Describe(value);
@@ -80,15 +80,20 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         if (!token.IsCancellationRequested && SelectedRow?.Operator == op) OperatorXml = xml;
     }
 
-    private static string Describe(OperatorTiming row)
+    private static string Describe(OperatorAnalysis row)
     {
         var op = row.Operator;
         var lines = new List<string>();
         void Add(string name, object? value) => lines.Add($"{name}    {value ?? "—"}");
-        void AddMetric(string name, Metric<long> metric)
+        void AddMetric<T>(string name, Metric<T> metric, string unit = " ms") where T : struct
         {
             var label = metric.Reliability == MetricReliability.DirectlyReported ? "Reported" : metric.Reliability.ToString();
-            var value = metric.Value is long ms ? $"{ms:N0} ms" : "—";
+            var value = metric.Value switch
+            {
+                null => "—",
+                long count => $"{count:N0}{unit}",
+                var number => $"{number:G6}{unit}"
+            };
             Add(name, $"{value} · {label}");
             lines.Add(metric.UnavailableReason ?? metric.Provenance);
         }
@@ -97,14 +102,34 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         Add("Physical", op.Physical);
         Add("Logical", op.Logical);
         lines.Add("");
-        AddMetric("Self elapsed", row.Elapsed.SelfMs);
-        AddMetric("Subtree elapsed", row.Elapsed.SubtreeMs);
-        AddMetric("Reported elapsed", row.Elapsed.ReportedMs);
-        if (row.LongestWorkerMs != null)
-            AddMetric("Longest worker interval", row.LongestWorkerMs);
-        AddMetric("Self CPU", row.Cpu.SelfMs);
-        AddMetric("Subtree CPU", row.Cpu.SubtreeMs);
-        AddMetric("Reported CPU", row.Cpu.ReportedMs);
+        AddMetric("Self elapsed", row.Timing.Elapsed.SelfMs);
+        AddMetric("Subtree elapsed", row.Timing.Elapsed.SubtreeMs);
+        AddMetric("Reported elapsed", row.Timing.Elapsed.ReportedMs);
+        if (row.Timing.LongestWorkerMs != null)
+            AddMetric("Longest worker interval", row.Timing.LongestWorkerMs);
+        AddMetric("Self CPU", row.Timing.Cpu.SelfMs);
+        AddMetric("Subtree CPU", row.Timing.Cpu.SubtreeMs);
+        AddMetric("Reported CPU", row.Timing.Cpu.ReportedMs);
+        lines.Add("");
+        var metrics = row.Resources;
+        AddMetric("Statement CPU share", metrics.StatementCpuPercent, "%");
+        AddMetric("Estimated rows per execution", metrics.EstimatedRows, "");
+        AddMetric("Actual rows", metrics.Rows, "");
+        AddMetric("Executions", metrics.Executions, "");
+        AddMetric("Rows per execution", metrics.RowsPerExecution, "");
+        AddMetric("Cardinality error", metrics.CardinalityErrorFactor, "×");
+        AddMetric("Rows read", metrics.RowsRead, "");
+        AddMetric("Rows read per returned row", metrics.RowsReadPerRow, "×");
+        AddMetric("Logical reads", metrics.LogicalReads, "");
+        AddMetric("Physical reads", metrics.PhysicalReads, "");
+        AddMetric("Rows read per execution", metrics.RowsReadPerExecution, "");
+        AddMetric("Logical reads per execution", metrics.LogicalReadsPerExecution, "");
+        AddMetric("Physical reads per execution", metrics.PhysicalReadsPerExecution, "");
+        AddMetric("Reported CPU per execution", metrics.ReportedCpuMsPerExecution);
+        AddMetric("Reported elapsed per execution", metrics.ReportedElapsedMsPerExecution);
+        AddMetric("Worker row skew", metrics.RowSkew, "×");
+        AddMetric("Worker reported CPU skew", metrics.CpuSkew, "×");
+        AddMetric("Worker elapsed skew", metrics.ElapsedSkew, "×");
         lines.Add("");
         Add("Database", op.Database);
         Add("Schema", op.Schema);
@@ -116,7 +141,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         Add("Query elapsed (ms)", op.Query?.ElapsedMs);
         Add("ExclusiveProfileTimeActive", op.Query?.ExclusiveProfileTimeActive);
         Add("Estimated mode", op.EstimatedMode);
-        Add("Estimated rows", op.EstimatedRows);
         Add("Estimated rows read", op.EstimatedRowsRead);
         Add("Estimated rebinds", op.EstimatedRebinds);
         Add("Estimated rewinds", op.EstimatedRewinds);

@@ -1,16 +1,18 @@
 <Window x:Class="SqlPlanAnalyser.Wpf.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:SqlPlanAnalyser.Wpf"
  xmlns:edit="http://icsharpcode.net/sharpdevelop/avalonedit"
  Title="SqlPlanAnalyser" Width="1250" Height="760" MinWidth="780" MinHeight="450"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
  <Window.Resources>
-  <DataTemplate x:Key="TimingCell">
+  <DataTemplate x:Key="MetricCell">
    <Border Background="Transparent" Padding="6,0" ToolTipService.ShowDuration="30000">
     <Border.ToolTip>
      <ToolTip MaxWidth="390">
       <StackPanel>
        <TextBlock Text="{Binding Reliability}" FontWeight="SemiBold"/>
+       <TextBlock Text="{Binding Value}" TextWrapping="Wrap"/>
        <TextBlock Text="{Binding UnavailableReason}" TextWrapping="Wrap"/>
        <TextBlock Text="{Binding Provenance}" TextWrapping="Wrap"/>
       </StackPanel>
@@ -20,7 +22,7 @@
      <Border x:Name="Badge" DockPanel.Dock="Right" CornerRadius="4" Background="#E6EAF0" Width="21" Margin="7,0,0,0">
       <TextBlock x:Name="Code" Text="?" Foreground="#37465C" FontWeight="SemiBold" HorizontalAlignment="Center"/>
      </Border>
-     <TextBlock Text="{Binding Value, StringFormat={}{0:N0}, TargetNullValue=—}" TextAlignment="Right"/>
+     <TextBlock Text="{Binding Value, StringFormat={}{0:G6}, TargetNullValue=—}" TextAlignment="Right"/>
     </DockPanel>
    </Border>
    <DataTemplate.Triggers>
@@ -62,58 +64,39 @@
                Text="Time in ms    ·    R  Reported     D  Derived     E  Estimated     ?  Unavailable    ·    Hover for details"/>
     <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" FrozenColumnCount="2"
               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
-              CanUserSortColumns="True" EnableRowVirtualization="True" RowHeight="30" ColumnHeaderHeight="34"
+              CanUserSortColumns="True" EnableRowVirtualization="True" EnableColumnVirtualization="True" RowHeight="30" ColumnHeaderHeight="34"
               Background="White" BorderBrush="#CBD6E0" GridLinesVisibility="Horizontal"
               HorizontalGridLinesBrush="#EBF0F5" AlternatingRowBackground="#F7FAFC">
      <DataGrid.Columns>
       <DataGridTextColumn Header="ID" Binding="{Binding Operator.NodeId}" MinWidth="51"/>
 
       <DataGridTextColumn Header="Physical operator" Binding="{Binding Operator.Physical}" MinWidth="171"/>
-      <DataGridTemplateColumn Header="Self elapsed" SortMemberPath="Elapsed.SelfMs.Value" Width="116">
-       <DataGridTemplateColumn.CellTemplate>
-        <DataTemplate>
-         <ContentPresenter Content="{Binding Elapsed.SelfMs}" ContentTemplate="{StaticResource TimingCell}"/>
-        </DataTemplate>
-       </DataGridTemplateColumn.CellTemplate>
-      </DataGridTemplateColumn>
-      <DataGridTemplateColumn Header="Self CPU" SortMemberPath="Cpu.SelfMs.Value" Width="116">
-       <DataGridTemplateColumn.CellTemplate>
-        <DataTemplate>
-         <ContentPresenter Content="{Binding Cpu.SelfMs}" ContentTemplate="{StaticResource TimingCell}"/>
-        </DataTemplate>
-       </DataGridTemplateColumn.CellTemplate>
-      </DataGridTemplateColumn>
-      <DataGridTemplateColumn Header="Subtree elapsed" SortMemberPath="Elapsed.SubtreeMs.Value" Width="142">
-       <DataGridTemplateColumn.CellTemplate>
-        <DataTemplate>
-         <ContentPresenter Content="{Binding Elapsed.SubtreeMs}" ContentTemplate="{StaticResource TimingCell}"/>
-        </DataTemplate>
-       </DataGridTemplateColumn.CellTemplate>
-      </DataGridTemplateColumn>
-      <DataGridTemplateColumn Header="Subtree CPU" SortMemberPath="Cpu.SubtreeMs.Value" Width="126">
-       <DataGridTemplateColumn.CellTemplate>
-        <DataTemplate>
-         <ContentPresenter Content="{Binding Cpu.SubtreeMs}" ContentTemplate="{StaticResource TimingCell}"/>
-        </DataTemplate>
-       </DataGridTemplateColumn.CellTemplate>
-      </DataGridTemplateColumn>
-      <DataGridTemplateColumn Header="Raw elapsed" SortMemberPath="Elapsed.ReportedMs.Value" Width="116">
-       <DataGridTemplateColumn.CellTemplate>
-        <DataTemplate>
-         <ContentPresenter Content="{Binding Elapsed.ReportedMs}" ContentTemplate="{StaticResource TimingCell}"/>
-        </DataTemplate>
-       </DataGridTemplateColumn.CellTemplate>
-      </DataGridTemplateColumn>
-      <DataGridTemplateColumn Header="Raw CPU" SortMemberPath="Cpu.ReportedMs.Value" Width="116">
-       <DataGridTemplateColumn.CellTemplate>
-        <DataTemplate>
-         <ContentPresenter Content="{Binding Cpu.ReportedMs}" ContentTemplate="{StaticResource TimingCell}"/>
-        </DataTemplate>
-       </DataGridTemplateColumn.CellTemplate>
-      </DataGridTemplateColumn>
+      <local:MetricColumn Header="Self elapsed" MetricPath="Timing.Elapsed.SelfMs" Width="124" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Self CPU" MetricPath="Timing.Cpu.SelfMs" Width="115" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Subtree elapsed" MetricPath="Timing.Elapsed.SubtreeMs" Width="148" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Subtree CPU" MetricPath="Timing.Cpu.SubtreeMs" Width="116" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Raw elapsed" MetricPath="Timing.Elapsed.ReportedMs" Width="116" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Raw CPU" MetricPath="Timing.Cpu.ReportedMs" Width="115" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="CPU share %" MetricPath="Resources.StatementCpuPercent" Width="116" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Est. rows / exec" MetricPath="Resources.EstimatedRows" Width="156" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Actual rows" MetricPath="Resources.Rows" Width="116" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Executions" MetricPath="Resources.Executions" Width="115" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Rows / exec" MetricPath="Resources.RowsPerExecution" Width="116" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Cardinality ×" MetricPath="Resources.CardinalityErrorFactor" Width="132" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Rows read" MetricPath="Resources.RowsRead" Width="115" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Read / returned" MetricPath="Resources.RowsReadPerRow" Width="148" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Logical reads" MetricPath="Resources.LogicalReads" Width="132" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Physical reads" MetricPath="Resources.PhysicalReads" Width="140" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Row skew ×" MetricPath="Resources.RowSkew" Width="115" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="CPU skew ×" MetricPath="Resources.CpuSkew" Width="115" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Elapsed skew ×" MetricPath="Resources.ElapsedSkew" Width="140" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Read rows / exec" MetricPath="Resources.RowsReadPerExecution" Width="156" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Logical / exec" MetricPath="Resources.LogicalReadsPerExecution" Width="140" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Physical / exec" MetricPath="Resources.PhysicalReadsPerExecution" Width="148" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Raw CPU / exec" MetricPath="Resources.ReportedCpuMsPerExecution" Width="140" CellTemplate="{StaticResource MetricCell}"/>
+      <local:MetricColumn Header="Raw elapsed / exec" MetricPath="Resources.ReportedElapsedMsPerExecution" Width="172" CellTemplate="{StaticResource MetricCell}"/>
       <DataGridTextColumn Header="Parent" Binding="{Binding Operator.ParentId}" MinWidth="83"/>
       <DataGridTextColumn Header="Logical operator" Binding="{Binding Operator.Logical}" MinWidth="163"/>
-      <DataGridTextColumn Header="Est. rows" Binding="{Binding Operator.EstimatedRows}" MinWidth="107"/>
       <DataGridTextColumn Header="Est. read" Binding="{Binding Operator.EstimatedRowsRead}" MinWidth="107"/>
       <DataGridTextColumn Header="Table" Binding="{Binding Operator.Table}" MinWidth="75"/>
       <DataGridTextColumn Header="Index" Binding="{Binding Operator.Index}" MinWidth="75"/>

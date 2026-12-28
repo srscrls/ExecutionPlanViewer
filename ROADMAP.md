@@ -12,7 +12,7 @@ Actual and estimated samples from 2019, 2022 and 2025 passed [capture validation
 
 Analysis supports serial row, batch, mixed-mode and parallel timing with conservative coverage checks. The operator grid displays reliability and unavailable reasons. Validate the [timing decision table](TIMING.md) against controlled captures by profiling configuration and ExclusiveProfileTimeActive. Collect controlled captures for partially active workers, repeated executions and exchange timing. Retain reported counters. Expose individual and cumulative CPU and elapsed time only when supported, with provenance and reliability. Mark ambiguous results unavailable. Never sum parallel elapsed times as wall time.
 
-Add statement CPU shares, row estimation errors, rows read versus returned, per-execution averages and worker skew. Validate zero denominators and partial counters.
+The [resource metrics](METRICS.md) include statement CPU shares, row estimation errors, rows read versus returned, per-execution averages and worker skew. Expand coverage for repeated parallel input scans and multi-query attribution as evidence permits.
 
 ## 4. Desktop exploration
 

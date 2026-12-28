@@ -7,6 +7,25 @@ namespace SqlPlanAnalyser.Tests;
 
 public class CaptureTests
 {
+    [Fact]
+    public async Task AdaptiveScanConcentratesRowsButDistributesCpu()
+    {
+        using var input = typeof(CaptureTests).Assembly.GetManifestResourceStream("adaptive_join_nested_loops_plan.sqlplan");
+        Assert.NotNull(input);
+        var statement = Assert.Single((await ShowPlanParser.ParseAsync(input)).Statements);
+        var metrics = Assert.Single(ResourceAnalyser.AnalyseStatement(statement), r => r.Operator.NodeId == 5).Resources;
+        Assert.Equal(3264L, metrics.Rows.Value);
+        Assert.Equal(8042005L, metrics.RowsRead.Value);
+        Assert.Equal(50377L, metrics.LogicalReads.Value);
+        Assert.Equal(0L, metrics.PhysicalReads.Value);
+        Assert.Equal(8d, metrics.RowSkew.Value);
+        Assert.Equal(111d / 105, metrics.CpuSkew.Value);
+        Assert.Equal(111d / 105, metrics.ElapsedSkew.Value);
+        Assert.Equal(84000d / 859, metrics.StatementCpuPercent.Value);
+        Assert.Equal(13666d / 3264, metrics.CardinalityErrorFactor.Value);
+        Assert.Equal(MetricReliability.Estimated, metrics.CardinalityErrorFactor.Reliability);
+    }
+
     [Theory]
     [InlineData("adaptive_join_nested_loops_plan", 5, 840, 111)]
     [InlineData("parallel_row_over_batch_plan", 2, 23, 900)]
