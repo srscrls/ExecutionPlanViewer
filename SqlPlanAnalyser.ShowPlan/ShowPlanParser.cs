@@ -84,6 +84,7 @@ public static class ShowPlanParser
                     Attr(statement, "StatementType") ?? statement.Name.LocalName,
                     Attr(statement, "StatementText"), operators, queries)
                 {
+                    Number = statements.Count + 1,
                     Optimisation = Attr(statement, "StatementOptmLevel"),
                     EarlyAbort = Attr(statement, "StatementOptmEarlyAbortReason"),
                     RetrievedFromCache = Flag(statement, "RetrievedFromCache")

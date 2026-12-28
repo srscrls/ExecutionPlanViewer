@@ -9,6 +9,22 @@ public sealed class RankingMetric
         Create("Reported CPU (ms)", r => r.Timing.Cpu.ReportedMs),
         Create("Reported elapsed (ms)", r => r.Timing.Elapsed.ReportedMs)
     ];
+    public static IReadOnlyList<RankingMetric> TimeScopes { get; } =
+    [
+        TimePair("Operator time · reported", t => t.ReportedMs),
+        TimePair("Aggregated time · subtree", t => t.SubtreeMs)
+    ];
+
+    private static RankingMetric TimePair(string name, Func<TimingBreakdown, Metric<long>> select) =>
+        new(name, row =>
+        {
+            var cpu = select(row.Timing.Cpu);
+            var elapsed = select(row.Timing.Elapsed);
+            // Use the larger available duration for ordering without adding overlapping measures.
+            var peak = cpu.Value == null || elapsed.Value > cpu.Value ? elapsed : cpu;
+            return new(row, peak, peak.Value) { Cpu = cpu, Elapsed = elapsed };
+        });
+
     private readonly Func<OperatorAnalysis, RankedOperator> project;
 
     private RankingMetric(string name, Func<OperatorAnalysis, RankedOperator> project)

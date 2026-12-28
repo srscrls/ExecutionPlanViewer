@@ -21,6 +21,8 @@ public class StatementReviewTests
     public async Task DecodedClipboardTextPreservesStatementBoundariesAndZeroes()
     {
         var plan = await ShowPlanParser.ParseTextAsync(" \n<?xml version='1.0' encoding='utf-16'?>" + await Fixture());
+        Assert.Equal(new[] { 1, 2, 3 }, plan.Statements.Select(s => s.Number));
+        Assert.Equal(new[] { 1, 2, 1 }, plan.Statements.Select(s => s.Ordinal));
         var first = plan.Statements[0];
         Assert.Equal("FULL", first.Optimisation);
         Assert.Equal("TimeOut", first.EarlyAbort);
@@ -45,6 +47,27 @@ public class StatementReviewTests
         Assert.Null(batches[1].CpuMs);
         Assert.Null(PlanTimeSummary.Summarise(plan.Statements).ElapsedMs);
         Assert.Equal(2, RankingMetric.ReportedTimes.Count);
+    }
+
+    [Fact]
+    public async Task WaitListKeepsEveryReportedTypeAndQuery()
+    {
+        var plan = await ShowPlanParser.ParseTextAsync("""
+            <ShowPlanXML><Batch><Statements><StmtSimple>
+              <QueryPlan><WaitStats><Wait WaitType="ASYNC_NETWORK_IO" WaitTimeMs="21" WaitCount="4"/>
+                <Wait WaitType="PAGEIOLATCH_SH" WaitTimeMs="0" WaitCount="2"/></WaitStats></QueryPlan>
+              <QueryPlan><WaitStats><Wait WaitType="NewType"/></WaitStats></QueryPlan>
+            </StmtSimple><StmtSimple><QueryPlan><WaitStats>
+              <Wait WaitType="PAGEIOLATCH_SH" WaitTimeMs="55"/></WaitStats></QueryPlan></StmtSimple>
+            </Statements></Batch></ShowPlanXML>
+            """);
+        var waits = StatementWait.All(plan.Statements).ToArray();
+        Assert.Equal(4, waits.Length);
+        Assert.Equal(new PlanWait("ASYNC_NETWORK_IO", 21, 4), waits[0].Wait);
+        Assert.Equal(0, waits[1].Wait.TimeMs);
+        Assert.Null(waits[2].Wait.TimeMs);
+        Assert.Equal(2, waits[2].QueryNumber);
+        Assert.Same(plan.Statements[1], waits[3].Statement);
     }
 
     [Fact]

@@ -26,12 +26,12 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     public string GraphCount => Layout == null ? "" : $"{Layout.Nodes.Count:N0} visible";
     [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
     [ObservableProperty] private IReadOnlyList<RankedOperator> ranking = [];
-    [ObservableProperty] private RankingMetric rankBy = RankingMetric.ReportedTimes[0];
+    [ObservableProperty] private RankingMetric rankBy = RankingMetric.TimeScopes[0];
     [ObservableProperty] private OperatorFilter filter = OperatorFilter.Choices[0];
     [ObservableProperty] private string search = "";
     [ObservableProperty] private bool availableOnly;
     [ObservableProperty] private string resultCount = "No operators";
-    public IReadOnlyList<RankingMetric> Metrics => RankingMetric.ReportedTimes;
+    public IReadOnlyList<RankingMetric> Metrics => RankingMetric.TimeScopes;
     public IReadOnlyList<OperatorFilter> Filters => OperatorFilter.Choices;
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;

@@ -2,13 +2,13 @@
 
 The Analysis library supports serial and parallel plans under the conditions below. The operator grid uses AnalyseStatement to display reported, self and subtree times. It never assumes a missing profiling flag confirms inclusive timing.
 
-## Statement and batch comparisons
+## Statement comparisons
 
 The timing window reads QueryTimeStats CPU and elapsed values directly, including UdfCpuTime and UdfElapsedTime when supplied. QueryPlan CompileCPU and CompileTime describe compilation and can come from a cached plan. The viewer has no separate parse CPU measure. It never adds compilation, UDF or wait durations to execution time.
 
-Statement rows sum the fields of their own QueryPlan elements. Batch rows sum those statement values within each XML Batch. A file can contain many one-statement batches. The overview uses the same arithmetic across the document. Sums are derived measurements, and elapsed sums can include overlap or nested work. They cannot establish end-to-end wall time. An absent query, missing field, negative value or overflow leaves the respective total unavailable. The overview also provides labelled UDF subtotals across reporting queries with coverage counts. Zero is a measurement.
+Statement rows sum the fields of their own QueryPlan elements. An XML Batch can contain multiple statements. The viewer numbers statements consecutively across all batches. The overview uses the same arithmetic across the document. Sums are derived measurements, and elapsed sums can include overlap or nested work. They cannot establish end-to-end wall time. An absent query, missing field, negative value or overflow leaves the respective total unavailable. The overview also provides labelled UDF subtotals across reporting queries with coverage counts. Zero is a measurement.
 
-The Statement tab lists query-level waits separately, sorted by WaitTimeMs. The operator ranking uses reported CPU or elapsed counters, which can include input work. Avoid summing these across operators. The Statement tab groups unavailable self CPU reasons so a single failed serial coverage check is visible even when it affects many nodes.
+The Statement tab lists query-level waits separately, sorted by WaitTimeMs. Operator time displays reported CPU and elapsed counters, which can include input work. Aggregated time uses supported subtree metrics. The larger available duration sets the display order and colour. This comparison is a navigation aid. It never adds CPU to elapsed time. Avoid summing these across operators. The Statement tab groups unavailable self CPU reasons so a single failed serial coverage check is visible even when it affects many nodes.
 
 ## Evidence and scope
 

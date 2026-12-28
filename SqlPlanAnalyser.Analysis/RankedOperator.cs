@@ -10,6 +10,8 @@ public sealed class RankedOperator
     }
 
     public OperatorAnalysis Row { get; }
+    public Metric<long>? Cpu { get; init; }
+    public Metric<long>? Elapsed { get; init; }
     public object Metric { get; }
     internal IComparable? Value { get; }
     public double? NumericValue => Value == null ? null : Convert.ToDouble(Value);

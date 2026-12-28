@@ -61,7 +61,7 @@
    <TextBlock Text="SqlPlanAnalyser" Foreground="White" FontWeight="SemiBold" FontSize="20" Margin="20,14"/>
    <Button Content="_Open plan…" Command="{Binding OpenCommand}" Background="#B6EFE7" BorderThickness="0" Padding="18,6" Margin="10"/>
    <Button Content="_Paste XML" Command="{Binding OpenCommand}" CommandParameter="Paste" Padding="12,4" Margin="0,10,10,10" ToolTip="Open a complete ShowPlanXML document from the clipboard"/>
-   <Button Content="_Batch timings…" Click="ShowTimings" Padding="12,4" Margin="0,10,10,10">
+   <Button Content="_Statement timings…" Click="ShowTimings" Padding="12,4" Margin="0,10,10,10">
     <Button.Style>
      <Style TargetType="Button">
       <Style.Triggers>
@@ -102,17 +102,19 @@
   </Grid>
   <Grid Margin="18,0">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="266" MinWidth="200"/>
+    <ColumnDefinition x:Name="RankingColumn" Width="284" MinWidth="224"/>
     <ColumnDefinition Width="10"/>
     <ColumnDefinition Width="7*" MinWidth="350"/>
     <ColumnDefinition Width="10"/>
     <ColumnDefinition Width="3*" MinWidth="280"/>
    </Grid.ColumnDefinitions>
-   <DockPanel>
+   <DockPanel x:Name="RankingPanel">
     <TextBlock DockPanel.Dock="Top" Text="Rank and colour by" FontWeight="SemiBold" Margin="0,6,0,8"/>
     <ComboBox x:Name="RankMetric" DockPanel.Dock="Top" Padding="7" Margin="0,0,0,8"
               ItemsSource="{Binding Metrics}" DisplayMemberPath="DisplayName" SelectedItem="{Binding RankBy}"
               AutomationProperties.Name="Ranking metric"/>
+    <TextBlock DockPanel.Dock="Top" FontSize="12" Foreground="#475F72" Margin="0,0,4,8" TextWrapping="Wrap"
+               Text="Rank and colour use the larger available time. Reported times can include inputs."/>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
       <TextBlock DockPanel.Dock="Right" Text="{Binding GraphCount}" Foreground="#536B80"/>
@@ -132,21 +134,27 @@
          <ColumnDefinition Width="34"/>
          <ColumnDefinition/>
         </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
         <TextBlock Text="{Binding Position, TargetNullValue=—}" FontWeight="SemiBold" />
         <TextBlock Grid.Column="1" Text="{Binding Row.Operator.Physical, TargetNullValue=Unknown}"
                    TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
         <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
-         <ContentPresenter DockPanel.Dock="Right" Tag="Time" Content="{Binding Metric}" ContentTemplate="{StaticResource MetricCell}"/>
+
          <TextBlock Text="{Binding Row.Operator.NodeId, StringFormat=Node {0}, TargetNullValue=No ID}" FontSize="12"/>
          <TextBlock Text="{Binding Row.Operator.Table}" Margin="6,0,0,0" FontSize="12" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
+        <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,5,0,0" VerticalAlignment="Center" TextElement.FontSize="12">
+         <TextBlock Text="CPU" VerticalAlignment="Center"/>
+         <ContentPresenter Tag="Time" Content="{Binding Cpu}" ContentTemplate="{StaticResource MetricCell}"/>
+         <TextBlock Text="Elapsed" VerticalAlignment="Center" Margin="5,0,0,0"/>
+         <ContentPresenter Tag="Time" Content="{Binding Elapsed}" ContentTemplate="{StaticResource MetricCell}"/>
+        </WrapPanel>
        </Grid>
       </DataTemplate>
      </ListBox.ItemTemplate>
     </ListBox>
    </DockPanel>
-   <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
+   <GridSplitter x:Name="RankingSplitter" Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"/>
    <Grid Grid.Column="2">
     <Grid.RowDefinitions>
      <RowDefinition Height="3*" MinHeight="135"/>
@@ -163,6 +171,8 @@
         <Setter Property="BorderBrush" Value="#CBD6E0"/>
        </Style>
       </WrapPanel.Resources>
+      <ToggleButton x:Name="RankingToggle" Content="Ranking" IsChecked="True" Click="ToggleRanking"
+                    ToolTip="Show or hide the ranking panel and minimap" Padding="8,3" Margin="0,0,6,0"/>
       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
       <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>

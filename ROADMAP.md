@@ -18,7 +18,7 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit, detail levels, interactive minimap, manual and automatic subtree collapse and optional row-weighted connectors. [Performance profiling](PERFORMANCE.md) covers saved plans and a synthetic stress case. Next, measure allocation costs during analysis and dispatcher time during grid refresh.
 
-The Statement tab shows SQL, waits, timing coverage and runtime details. Batch timings compares statement and batch sums. Add a full plan XML view and highlighted SQL.
+The Statement tab shows SQL, waits, timing coverage and runtime details. Statement timings compares statements across all batches. Add a full plan XML view and highlighted SQL.
 
 ## 5. Diagnostics
 

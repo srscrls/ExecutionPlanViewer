@@ -66,6 +66,17 @@ public partial class MainWindow : Window
         DataContext = model;
     }
 
+    private GridLength rankingWidth;
+
+    private void ToggleRanking(object sender, RoutedEventArgs e)
+    {
+        var show = RankingToggle.IsChecked == true;
+        if (!show) rankingWidth = RankingColumn.Width;
+        RankingPanel.Visibility = RankingSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        RankingColumn.MinWidth = show ? 224 : 0;
+        RankingColumn.Width = show ? rankingWidth : new GridLength(0);
+    }
+
     private void ZoomIn(object sender, RoutedEventArgs e) => Graph.Zoom(1.25);
     private void ZoomOut(object sender, RoutedEventArgs e) => Graph.Zoom(.8);
     private void FitPlan(object sender, RoutedEventArgs e) => Graph.Fit();

@@ -11,7 +11,7 @@ internal static class StatementDetails
         if (statement == null) return "";
         var lines = new List<string>
         {
-            $"Batch {statement.BatchNumber} · Statement {statement.Ordinal} · {statement.Kind}",
+            $"Statement {statement.Number} · {statement.Kind}",
             $"Optimisation   {statement.Optimisation ?? "—"}",
             $"Early abort   {statement.EarlyAbort ?? "—"}",
             $"Retrieved from cache   {statement.RetrievedFromCache?.ToString() ?? "—"}"

@@ -126,21 +126,16 @@ public sealed class PlanGraph : FrameworkElement
 
     private static double? Value(RankedOperator? rank) => rank?.NumericValue;
 
-    private static string Mark(RankedOperator? rank)
+    private static string Time(string label, Metric<long>? metric)
     {
-        var reliability = rank?.Metric switch
+        var mark = metric?.Reliability switch
         {
-            Metric<long> count => count.Reliability,
-            Metric<double> ratio => ratio.Reliability,
-            _ => MetricReliability.Unavailable
+            MetricReliability.DirectlyReported => " R",
+            MetricReliability.Derived => " D",
+            MetricReliability.Estimated => " E",
+            _ => ""
         };
-        return reliability switch
-        {
-            MetricReliability.DirectlyReported => "R",
-            MetricReliability.Derived => "D",
-            MetricReliability.Estimated => "E",
-            _ => "Unavailable"
-        };
+        return $"{label}   {DurationConverter.Format(metric?.Value)}{mark}";
     }
 
     public void Select(PlanOperator? op)
@@ -274,13 +269,13 @@ public sealed class PlanGraph : FrameworkElement
         }
         var op = node.Operator;
         var rank = matches.GetValueOrDefault(op);
-        var explanation = rank?.Metric switch
+        ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}";
+        if (rank is { Cpu: { } cpu, Elapsed: { } elapsed })
         {
-            Metric<long> count => count.UnavailableReason ?? count.Provenance,
-            Metric<double> ratio => ratio.UnavailableReason ?? ratio.Provenance,
-            _ => "Click to clear filters and select this operator."
-        };
-        ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}   {DurationConverter.Format(Value(rank))}  {Mark(rank)}\n{explanation}";
+            ToolTip += $"\n{Time("CPU", cpu)} · {cpu.UnavailableReason ?? cpu.Provenance}";
+            ToolTip += $"\n{Time("Elapsed", elapsed)} · {elapsed.UnavailableReason ?? elapsed.Provenance}";
+        }
+        else ToolTip += "\nClick to clear filters and select this operator.";
         if (findings.TryGetValue(op, out var alerts))
             ToolTip += "\n" + string.Join("\n", alerts.Select(f => $"{f.Priority} · {f.Title}"));
         if (op.Children.Count > 0)
@@ -348,19 +343,13 @@ public sealed class PlanGraph : FrameworkElement
                 var prefix = node.HiddenCount == 0 ? "" : $"+{node.HiddenCount}  ";
                 Label(dc, $"{prefix}#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
                     compact ? 20 : 14, Ink, true, dpi, b.Width - (alerts == null ? 26 : 70));
-                var text = rank == null ? "Filtered" : value == null ? "—" : $"{DurationConverter.Format(value)}   {Mark(rank)}";
-                Label(dc, text, x, b.Y + (compact ? 37 : 44), compact ? 23 : 18, Ink, true, dpi);
-                Label(dc, metricName, x, b.Y + 68, compact ? 17 : 12, Muted, false, dpi);
                 if (!compact)
-                {
                     Label(dc, node.Operator.Table ?? node.Operator.Logical ?? "", x, b.Y + 26, 12, Muted, false, dpi);
-                    if (rank != null)
-                    {
-                        var cpu = rank.Row.Timing.Cpu;
-                        Label(dc, $"CPU   Self {DurationConverter.Format(cpu.SelfMs.Value)}   Tree {DurationConverter.Format(cpu.SubtreeMs.Value)}",
-                            x, b.Y + 86, 11, Muted, false, dpi);
-                    }
-                }
+                Label(dc, rank == null ? "Filtered" : Time("CPU", rank.Cpu),
+                    x, b.Y + (compact ? 35 : 43), compact ? 18 : 15, Ink, true, dpi);
+                if (rank != null)
+                    Label(dc, Time("Elapsed", rank.Elapsed), x, b.Y + (compact ? 62 : 63), compact ? 18 : 15, Ink, true, dpi);
+                if (!compact) Label(dc, metricName, x, b.Y + 86, 12, Muted, false, dpi);
             }
             if (rank == null) dc.Pop();
             if (alerts != null)

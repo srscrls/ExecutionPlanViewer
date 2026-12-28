@@ -10,7 +10,9 @@ namespace SqlPlanAnalyser.Wpf;
 
 public partial class TimingsWindow : Window
 {
-    public PlanStatement? SelectedStatement => (Statements.SelectedItem as PlanTimeSummary)?.Statement;
+    public PlanStatement? SelectedStatement => WaitTab.IsSelected
+        ? (WaitGrid.SelectedItem as StatementWait)?.Statement
+        : (Statements.SelectedItem as PlanTimeSummary)?.Statement;
 
     public TimingsWindow(IReadOnlyList<PlanStatement> statements)
     {
@@ -20,44 +22,41 @@ public partial class TimingsWindow : Window
             $"    ·    Compile CPU {Format(total.CompileCpuMs)}    ·    Compile elapsed {Format(total.CompileElapsedMs)}" +
             $"\nReported UDF CPU {Format(total.ReportedUdfCpuMs)} ({total.UdfCpuCount}/{total.QueryCount} queries)" +
             $"    ·    UDF elapsed {Format(total.ReportedUdfElapsedMs)} ({total.UdfElapsedCount}/{total.QueryCount} queries)";
-        Configure(Batches, PlanTimeSummary.ForBatches(statements), true);
-        Configure(Statements, statements.Select(PlanTimeSummary.ForStatement), false);
-        void Filter()
-        {
-            var batch = (Batches.SelectedItem as PlanTimeSummary)?.Batch;
-            Statements.Items.Filter = OnlyBatch.IsChecked == true && batch != null
-                ? row => ((PlanTimeSummary)row).Batch == batch : null;
-            Statements.SelectedIndex = 0;
-        }
-        Batches.SelectionChanged += (_, _) => { if (OnlyBatch.IsChecked == true) Filter(); };
-        OnlyBatch.Click += (_, _) => Filter();
+        var rows = statements.Select(PlanTimeSummary.ForStatement).ToList();
+        Highlight(nameof(PlanTimeSummary.CpuMs), rows.Max(r => r.CpuMs));
+        Highlight(nameof(PlanTimeSummary.ElapsedMs), rows.Max(r => r.ElapsedMs));
+        Highlight(nameof(PlanTimeSummary.CompileCpuMs), rows.Max(r => r.CompileCpuMs));
+        Highlight(nameof(PlanTimeSummary.CompileElapsedMs), rows.Max(r => r.CompileElapsedMs));
+        Highlight(nameof(PlanTimeSummary.UdfCpuMs), rows.Max(r => r.UdfCpuMs));
+        Highlight(nameof(PlanTimeSummary.UdfElapsedMs), rows.Max(r => r.UdfElapsedMs));
+        Statements.ItemsSource = rows;
+        Sort(Statements, "Statement.Number", ListSortDirection.Ascending);
+
+        var waits = StatementWait.All(statements).ToList();
+        WaitStatus.Text = waits.Count == 0 ? "No wait statistics reported in this plan." :
+            $"{waits.Count:N0} reported waits across {waits.Select(w => w.Statement.Number).Distinct().Count():N0} statements. " +
+            "Wait durations can overlap. Select a wait and choose Open statement to inspect its plan.";
+        WaitGrid.ItemsSource = waits;
+        Sort(WaitGrid, "Wait.TimeMs", ListSortDirection.Descending);
     }
 
-    private static void Configure(DataGrid grid, IEnumerable<PlanTimeSummary> rows, bool batches)
+    private static void Sort(DataGrid grid, string path, ListSortDirection direction)
     {
-        var converter = new DurationConverter();
-        void Column(string header, string path, int width = 108)
-        {
-            grid.Columns.Add(new DataGridTextColumn
-            {
-                Header = header, SortMemberPath = path, Width = width,
-                Binding = new Binding(path) { Converter = path.EndsWith("Ms", StringComparison.Ordinal) ? converter : null }
-            });
-        }
-        Column("Batch", "Batch", 65);
-        if (batches) Column("Statements", "StatementCount", 90);
-        else Column("Statement", "Statement.Ordinal", 90);
-        Column("Elapsed", "ElapsedMs");
-        Column("CPU", "CpuMs");
-        Column("Compile CPU", "CompileCpuMs");
-        Column("Compile elapsed", "CompileElapsedMs", 126);
-        Column("UDF CPU", "UdfCpuMs");
-        Column("UDF elapsed", "UdfElapsedMs");
-        if (!batches) Column("SQL", "Statement.Sql", 460);
-        grid.ItemsSource = rows.ToList();
-        grid.Items.SortDescriptions.Add(new(nameof(PlanTimeSummary.ElapsedMs), ListSortDirection.Descending));
-        grid.Columns[2].SortDirection = ListSortDirection.Descending;
+        grid.Items.SortDescriptions.Add(new(path, direction));
+        grid.Columns.Single(c => c.SortMemberPath == path).SortDirection = direction;
         grid.SelectedIndex = 0;
+    }
+
+    private void Highlight(string path, long? maximum)
+    {
+        var column = (DataGridTextColumn)Statements.Columns.Single(c => c.SortMemberPath == path);
+        var style = new Style(typeof(TextBlock));
+        style.Setters.Add(new Setter(TextBlock.BackgroundProperty,
+            new Binding(path) { Converter = new TimingHeatConverter(maximum ?? 0) }));
+        style.Setters.Add(new Setter(TextBlock.PaddingProperty, new Thickness(5)));
+        style.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Center));
+        style.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.MidnightBlue));
+        column.ElementStyle = style;
     }
 
     private void OpenStatement(object sender, RoutedEventArgs e)

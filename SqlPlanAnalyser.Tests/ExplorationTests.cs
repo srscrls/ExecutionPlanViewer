@@ -18,6 +18,20 @@ public class ExplorationTests
     private static OperatorFilter Filter(string name) => OperatorFilter.Choices.Single(f => f.Name == name);
 
     [Fact]
+    public async Task PairedRankingKeepsReportedAndSubtreeTimesSeparate()
+    {
+        var rows = await Load("SerialSort");
+        var reported = RankingMetric.TimeScopes[0].Rank(rows);
+        Assert.Equal(33, reported[0].Cpu!.Value);
+        Assert.Equal(33, reported[0].Elapsed!.Value);
+        Assert.Equal(33d, reported[0].NumericValue);
+        var tree = RankingMetric.TimeScopes[1].Rank(rows);
+        Assert.Same(rows[1], tree[0].Row);
+        Assert.Null(tree[1].Position);
+        Assert.NotNull(tree[1].Elapsed!.UnavailableReason);
+    }
+
+    [Fact]
     public async Task MissingCpuRemainsUnrankedAndPreservesItsReason()
     {
         var rows = await Load("SerialSort");
