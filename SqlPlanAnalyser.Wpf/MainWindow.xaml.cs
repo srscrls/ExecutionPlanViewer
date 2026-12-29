@@ -65,6 +65,7 @@ public partial class MainWindow : Window
             if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.ActiveMetric.DisplayName);
             if (args.PropertyName == nameof(model.SelectedRow))
             {
+                PropertyScroll.ScrollToTop();
                 Graph.Select(model.SelectedRow?.Operator);
                 Minimap.Select(model.SelectedRow?.Operator);
             }

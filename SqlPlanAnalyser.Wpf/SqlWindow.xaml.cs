@@ -47,7 +47,7 @@ public partial class SqlWindow : Window
 
     private void Move(int direction)
     {
-        var ranges = model.SqlTarget.Candidates;
+        var ranges = model.SqlTarget.Locations;
         if (ranges.Count == 0) return;
         if (match < 0 && direction < 0) match = 0;
         match = (match + direction + ranges.Count) % ranges.Count;

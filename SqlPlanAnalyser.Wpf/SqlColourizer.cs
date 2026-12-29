@@ -13,6 +13,7 @@ internal sealed class SqlColourizer : DocumentColorizingTransformer
 
     protected override void ColorizeLine(DocumentLine line)
     {
+        foreach (var span in Target.Outputs) Highlight(span, Brushes.PaleGreen);
         foreach (var span in Target.Candidates) Highlight(span, Brushes.LightSkyBlue);
         foreach (var span in Target.Predicates) Highlight(span, Brushes.Khaki);
 

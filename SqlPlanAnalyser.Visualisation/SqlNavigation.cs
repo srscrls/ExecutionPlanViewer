@@ -8,6 +8,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
 {
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     private readonly List<NamedTableReference> tables = [];
+    private readonly List<(QuerySpecification Scope, NamedTableReference? Table, string Name, SqlRange Range)> projections = [];
     private readonly List<QuerySpecification> queries = [];
     private readonly List<BooleanComparisonExpression> comparisons = [];
     private readonly Dictionary<NamedTableReference, List<BooleanComparisonExpression>> tableComparisons = [];
@@ -32,7 +33,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         valid = errors.Count == 0;
         if (!valid) return;
         script.Accept(this);
-        IndexComparisons(token);
+        IndexExpressions(token);
         foreach (var join in joins)
         {
             token.ThrowIfCancellationRequested();
@@ -48,12 +49,26 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
     public override void Visit(QuerySpecification node) => queries.Add(node);
     public override void Visit(BooleanComparisonExpression node) => comparisons.Add(node);
 
-    private void IndexComparisons(CancellationToken token)
+    private void IndexExpressions(CancellationToken token)
     {
         // The smallest enclosing SELECT owns the alias, including individual UNION branches.
         QuerySpecification? Scope(TSqlFragment node) =>
             queries.Where(q => Inside(node, q)).MinBy(q => q.FragmentLength);
         var owners = tables.ToDictionary(t => t, t => Scope(t));
+        foreach (var column in columns)
+        {
+            token.ThrowIfCancellationRequested();
+            if (column.MultiPartIdentifier?.Identifiers is not { Count: > 0 } parts ||
+                Scope(column) is not { } scope || !scope.SelectElements.Any(e => Inside(column, e))) continue;
+            NamedTableReference? table = null;
+            if (Qualifier(column) is string alias)
+            {
+                var local = tables.Where(t => owners[t] == scope && Names.Equals(alias, Qualifier(t))).Take(2).ToArray();
+                if (local.Length != 1) continue;
+                table = local[0];
+            }
+            projections.Add((scope, table, parts[^1].Value, new(column.StartOffset, column.FragmentLength)));
+        }
         foreach (var expression in comparisons)
         {
             token.ThrowIfCancellationRequested();
@@ -156,7 +171,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
     {
         if (op == null) return new("Select a scan, seek or join to locate it in the SQL.");
         if (!valid) return new("SQL is incomplete or unsupported. Inspect the operator in Plan XML.");
-        if (IsJoin(op)) return LocateJoin(op);
+        if (IsJoin(op)) return LocateOutputs(op, LocateJoin(op));
         if (!IsAccess(op)) return new("SQL links are available for scans, seeks and joins.");
         if (alternatives.TryGetValue(op, out var options))
             return new($"{options.Length} possible table references · blue highlights") {
@@ -182,6 +197,35 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         return candidates.Length == 1
             ? target with { ColumnStart = candidates[0].StartOffset, ColumnLength = candidates[0].FragmentLength }
             : target;
+    }
+
+    private SqlLink LocateOutputs(PlanOperator op, SqlLink join)
+    {
+        if (op.OutputReferences.Count == 0) return join;
+        var qualified = projections.Where(p => p.Table is { } table &&
+            op.OutputReferences.Any(output =>
+                Names.Equals(Unquote(output.Name), p.Name) &&
+                Names.Equals(Unquote(output.Table), table.SchemaObject.BaseIdentifier.Value) &&
+                Names.Equals(Unquote(output.Alias ?? output.Table), Qualifier(table)) &&
+                Compatible(output.Schema, table.SchemaObject.SchemaIdentifier) &&
+                Compatible(output.Database, table.SchemaObject.DatabaseIdentifier))).ToArray();
+        if (qualified.Length == 0) return join;
+
+        // Prefer the SELECT that accounts for the most distinct output columns, retaining ties.
+        var scopes = qualified.GroupBy(p => p.Scope).Select(group => new
+        {
+            Scope = group.Key,
+            Count = group.Select(p => (p.Table, p.Name)).Distinct().Count()
+        }).ToArray();
+        var best = scopes.Max(s => s.Count);
+        var selected = scopes.Where(s => s.Count == best).Select(s => s.Scope).ToHashSet();
+        var matches = qualified.Where(p => selected.Contains(p.Scope)).ToArray();
+        var possible = projections.Where(p => p.Table == null &&
+            matches.Any(m => m.Scope == p.Scope && Names.Equals(m.Name, p.Name))).Select(p => p.Range);
+        var candidates = join.Candidates.Concat(possible).OrderBy(r => r.Start).ToArray();
+        var message = $"{matches.Length} qualified output references in green";
+        if (candidates.Length > 0) message += $" · {candidates.Length} possible matches in blue";
+        return join with { Message = message, Outputs = matches.Select(p => p.Range).ToArray(), Candidates = candidates };
     }
 
     private HashSet<string> InputNames(PlanOperator root)

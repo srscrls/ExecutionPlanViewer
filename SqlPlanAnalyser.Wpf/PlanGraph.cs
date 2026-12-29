@@ -347,10 +347,12 @@ public sealed class PlanGraph : FrameworkElement
                 }
                 else
                 {
-                    Label(dc, rank == null ? "Filtered" : rank.ShowCpuPlaceholder ? "CPU   0 ms*" : Time(rank.CpuLabel, rank.DisplayCpu),
-                        x, b.Y + (compact ? 35 : 43), compact ? 16 : 14, Ink, true, dpi);
-                    if (rank != null)
-                        Label(dc, rank.ShowElapsedPlaceholder ? "Elapsed   0 ms*" : Time(rank.ElapsedLabel, rank.DisplayElapsed), x, b.Y + (compact ? 62 : 63), compact ? 16 : 14, Ink, true, dpi);
+                    if (rank == null) Label(dc, "Filtered", x, b.Y + 43, 12, Muted, false, dpi);
+                    else
+                    {
+                        TimingLabel(dc, rank.CpuLabel, rank.DisplayCpu, rank.ShowCpuPlaceholder, x, b.Y + (compact ? 35 : 42), dpi);
+                        TimingLabel(dc, rank.ElapsedLabel, rank.DisplayElapsed, rank.ShowElapsedPlaceholder, x, b.Y + (compact ? 62 : 63), dpi);
+                    }
                     if (!compact) Label(dc, rank is { RawCpu: true, RawElapsed: true } ? "Reported · scope unavailable" : metricName, x, b.Y + 86, 12, Muted, false, dpi);
                 }
             }
@@ -404,6 +406,25 @@ public sealed class PlanGraph : FrameworkElement
         if (selected != null && layout.Find(selected) is { } target)
             dc.DrawEllipse(null, new Pen(Brushes.RoyalBlue, 2),
                 new Point(X(target.Bounds.CenterX), Y(target.Bounds.CenterY)), 5, 5);
+    }
+
+    private static void TimingLabel(DrawingContext dc, string name, Metric<long>? metric, bool placeholder,
+        double x, double y, double dpi)
+    {
+        var value = metric?.Value;
+        var text = placeholder ? $"{name}   0 ms*" : Time(name, metric);
+        var label = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            Regular, 12, Ink, dpi);
+        int start = name.Length + 3;
+        int count = text.Length - start;
+        var size = DurationConverter.FontSize(value);
+        label.SetFontWeight(DurationConverter.Weight(value), start, count);
+        label.SetFontSize(size, start, count);
+        // Preserve all units and the reliability suffix even on long hour values.
+        const double width = PlanLayout.NodeWidth - 26;
+        if (label.Width > width)
+            label.SetFontSize(size * (width - 1) / label.Width, start, count);
+        dc.DrawText(label, new Point(x, y));
     }
 
     private static void Label(DrawingContext dc, string text, double x, double y, double size, Brush brush,

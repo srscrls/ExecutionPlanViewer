@@ -416,11 +416,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             Add(name, $"{(metric.IsLowerBound ? "≥ " : "")}{value} · {label}");
             lines.Add(metric.UnavailableReason ?? metric.Provenance);
         }
-        Add("Node", op.NodeId);
-        Add("Parent", op.ParentId);
-        Add("Physical", op.Physical);
-        Add("Logical", op.Logical);
-        lines.Add("");
         if (row.HasRuntime)
         {
             AddMetric("Self elapsed", row.Timing.Elapsed.SelfMs, missing: row.MissingElapsedTime);
@@ -472,7 +467,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         Add("Estimated CPU cost", op.EstimatedCpu);
         Add("Estimated I/O cost", op.EstimatedIo);
         Add("Estimated subtree cost", op.EstimatedSubtreeCost);
-        Add("Output", string.Join(", ", op.OutputColumns));
+        Add("Output", op.OutputReferences.Count == 0 ? string.Join(", ", op.OutputColumns) :
+            string.Join(", ", op.OutputReferences.Select(c => (c.Alias ?? c.Table) is string qualifier
+                ? $"{qualifier}.{c.Name}" : c.Name)));
         Add("Runtime records", op.Counters.Count);
         foreach (var counter in op.Counters)
         {

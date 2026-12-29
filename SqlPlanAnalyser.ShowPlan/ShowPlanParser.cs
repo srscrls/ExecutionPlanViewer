@@ -210,6 +210,10 @@ public static class ShowPlanParser
                     Long(e, "ActualRowsRead"), Long(e, "ActualExecutions"), Long(e, "ActualCPUms"),
                     Long(e, "ActualElapsedms"), Long(e, "ActualLogicalReads"), Long(e, "ActualPhysicalReads"),
                     Attr(e, "ActualExecutionMode"), Attributes(e))).ToArray(),
+            OutputReferences = Child(node, "OutputList")?.Elements()
+                .Where(e => e.Name.LocalName == "ColumnReference" && Attr(e, "Column") != null)
+                .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
+                    Attr(e, "Schema"), Attr(e, "Database"))).ToArray() ?? [],
             OutputColumns = Child(node, "OutputList")?.Elements().Select(e => Attr(e, "Column") ?? e.ToString()).ToArray() ?? [],
             Predicates = local.Where(e => e.Name.LocalName is "SeekPredicates" or "Predicate" or "Residual"
                 or "ProbeResidual" or "PassThru" or "StartupExpressionPredicate").Select(e => e.ToString()).ToArray(),

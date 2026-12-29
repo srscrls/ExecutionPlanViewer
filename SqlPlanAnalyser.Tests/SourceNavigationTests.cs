@@ -6,6 +6,47 @@ namespace SqlPlanAnalyser.Tests;
 
 public class SourceNavigationTests
 {
+    [Fact]
+    public async Task JoinOutputsUseQualifiedProjectionsInTheBestMatchingScope()
+    {
+        const string sql = """
+            SELECT SUM(a.Amount), 0 FROM dbo.Items a
+            UNION ALL
+            SELECT SUM([a].[Amount]), SUM(IIF(b.Active = 1, a.Amount, Amount))
+            FROM dbo.Items a JOIN dbo.Flags b ON a.Id = b.Id
+            UNION ALL
+            SELECT SUM(a.Amount), MAX(b.Active) FROM dbo.Other a JOIN dbo.Unrelated b ON a.Id = b.Id
+            """;
+        var plan = await ShowPlanParser.ParseTextAsync("""
+            <ShowPlanXML><Batch><Statements><StmtSimple><QueryPlan>
+              <RelOp PhysicalOp="Hash Match" LogicalOp="Right Outer Join">
+                <OutputList>
+                  <ColumnReference Table="[Items]" Schema="[dbo]" Alias="[a]" Column="Amount"/>
+                  <ColumnReference Table="[Flags]" Alias="[b]" Column="Active"/>
+                </OutputList>
+                <RelOp PhysicalOp="Table Scan"><OutputList><ColumnReference Column="Id"/></OutputList></RelOp>
+                <RelOp PhysicalOp="Table Scan"/>
+              </RelOp>
+            </QueryPlan></StmtSimple></Statements></Batch></ShowPlanXML>
+            """);
+        var statement = plan.Statements.Single() with { Sql = sql };
+        var join = statement.Operators[0];
+        Assert.Equal(new[] { "Amount", "Active" }, join.OutputColumns);
+        Assert.Equal("[Flags]", join.OutputReferences[1].Table);
+        var link = new SqlNavigation(statement).Locate(join);
+        string Text(SqlRange span) => sql.Substring(span.Start, span.Length);
+        Assert.Equal(new[] { "[a].[Amount]", "b.Active", "a.Amount" }, link.Outputs.Select(Text));
+        Assert.Equal("Amount", Text(Assert.Single(link.Candidates)));
+        Assert.All(link.Locations, span => Assert.InRange(span.Start,
+            sql.IndexOf("UNION", StringComparison.Ordinal), sql.LastIndexOf("UNION", StringComparison.Ordinal)));
+        Assert.Equal(link.Locations.OrderBy(r => r.Start), link.Locations);
+
+        var repeated = statement with { Sql = sql + " UNION ALL " + sql };
+        var ties = new SqlNavigation(repeated).Locate(join);
+        Assert.Equal(6, ties.Outputs.Count);
+        Assert.Equal(2, ties.Candidates.Count);
+    }
+
     private static async Task<ExecutionPlan> Load()
     {
         using var stream = typeof(SourceNavigationTests).Assembly.GetManifestResourceStream(

@@ -29,7 +29,7 @@
     </Border.ToolTip>
     <DockPanel VerticalAlignment="Center">
      <Border x:Name="Badge" DockPanel.Dock="Right" CornerRadius="4" Background="#E6EAF0" Width="21" Margin="7,0,0,0">
-      <TextBlock x:Name="Code" Text="" Foreground="#37465C" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+      <TextBlock x:Name="Code" FontSize="11" Text="" Foreground="#37465C" FontWeight="SemiBold" HorizontalAlignment="Center"/>
      </Border>
      <TextBlock TextAlignment="Right">
       <TextBlock.Style>
@@ -196,9 +196,13 @@
         </DockPanel>
         <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,5,0,0" Visibility="{Binding Row.HasRuntime, Converter={StaticResource VisibleIf}}" VerticalAlignment="Center" TextElement.FontSize="12">
          <TextBlock Text="{Binding CpuLabel}" ToolTip="{Binding Cpu.UnavailableReason}" VerticalAlignment="Center"/>
-         <ContentPresenter Tag="{Binding DataContext.ShowCpuPlaceholder, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayCpu}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter TextElement.FontSize="{Binding DataContext.DisplayCpu.Value, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource Duration}, ConverterParameter=Size}"
+                           TextElement.FontWeight="{Binding DataContext.DisplayCpu.Value, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource Duration}, ConverterParameter=Weight}"
+                           Tag="{Binding DataContext.ShowCpuPlaceholder, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayCpu}" ContentTemplate="{StaticResource MetricCell}"/>
          <TextBlock Text="{Binding ElapsedLabel}" ToolTip="{Binding Elapsed.UnavailableReason}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-         <ContentPresenter Tag="{Binding DataContext.ShowElapsedPlaceholder, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayElapsed}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter TextElement.FontSize="{Binding DataContext.DisplayElapsed.Value, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource Duration}, ConverterParameter=Size}"
+                           TextElement.FontWeight="{Binding DataContext.DisplayElapsed.Value, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource Duration}, ConverterParameter=Weight}"
+                           Tag="{Binding DataContext.ShowElapsedPlaceholder, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayElapsed}" ContentTemplate="{StaticResource MetricCell}"/>
         </WrapPanel>
        </Grid>
        </Border>
@@ -321,8 +325,56 @@
       <TextBox Text="{Binding Summary, Mode=OneWay}" IsReadOnly="True" MaxHeight="240" BorderThickness="0" Padding="6"
                TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
      </Expander>
-     <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="10"
-              VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+     <ScrollViewer x:Name="PropertyScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+       <StackPanel DataContext="{Binding SelectedRow}">
+        <Grid Margin="10,6">
+         <Grid.Resources>
+          <Style TargetType="TextBlock"><Setter Property="Margin" Value="2,3"/></Style>
+         </Grid.Resources>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Grid.Row="0" Text="Node" Foreground="#475F72"/>
+          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Operator.NodeId, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="1" Text="Parent" Foreground="#475F72"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Operator.ParentId, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="2" Text="Physical" Foreground="#475F72"/>
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Operator.Physical, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="3" Text="Logical" Foreground="#475F72"/>
+          <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Operator.Logical, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+        </Grid>
+        <Border Background="#EFF6FA" CornerRadius="5" Margin="6,0" Padding="0,6"
+                Visibility="{Binding HasRuntime, Converter={StaticResource VisibleIf}}">
+         <StackPanel>
+          <TextBlock Text="Runtime information" Foreground="#12556E" FontWeight="SemiBold" Margin="12,3"/>
+        <Grid Margin="10,6">
+         <Grid.Resources>
+          <Style TargetType="TextBlock"><Setter Property="Margin" Value="2,3"/></Style>
+         </Grid.Resources>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Grid.Row="0" Text="Actual CPU" Foreground="#475F72"/>
+          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Timing.Cpu.ReportedMs.Value, Converter={StaticResource Duration}, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="1" Text="Actual elapsed" Foreground="#475F72"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Timing.Elapsed.ReportedMs.Value, Converter={StaticResource Duration}, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="2" Text="Actual rows" Foreground="#475F72"/>
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Resources.Rows.Value, StringFormat={}{0:N0}, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="3" Text="Actual logical reads" Foreground="#475F72"/>
+          <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Resources.LogicalReads.Value, StringFormat={}{0:N0}, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+          <TextBlock Grid.Row="4" Text="Actual executions" Foreground="#475F72"/>
+          <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Resources.Executions.Value, StringFormat={}{0:N0}, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+        </Grid>
+          <TextBlock Text="Reported times may include input work. — means unavailable." FontSize="12"
+                     Foreground="#475F72" TextWrapping="Wrap" Margin="12,0,12,4"/>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+       <Expander Header="Timing and operator details" IsExpanded="True" Margin="8,10,8,4">
+        <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="4"
+                 TextWrapping="Wrap"/>
+       </Expander>
+      </StackPanel>
+     </ScrollViewer>
     </DockPanel>
     <DockPanel x:Name="FindingsPanel" Visibility="Collapsed" Background="White">
       <TextBlock DockPanel.Dock="Top" Text="{Binding FindingStatus}" Margin="10" TextWrapping="Wrap" FontSize="13"/>
