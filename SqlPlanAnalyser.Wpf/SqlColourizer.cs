@@ -7,10 +7,18 @@ namespace SqlPlanAnalyser.Wpf;
 
 internal sealed class SqlColourizer : DocumentColorizingTransformer
 {
+    public IReadOnlyList<SqlPlanAnalyser.Visualisation.SqlRange> Predicates { get; set; } = [];
     public IList<TSqlParserToken> Tokens { get; set; } = [];
 
     protected override void ColorizeLine(DocumentLine line)
     {
+        foreach (var span in Predicates)
+        {
+            int start = Math.Max(line.Offset, span.Start);
+            int end = Math.Min(line.EndOffset, span.Start + span.Length);
+            if (end > start)
+                ChangeLinePart(start, end, element => element.TextRunProperties.SetBackgroundBrush(Brushes.Khaki));
+        }
         int low = 0, high = Tokens.Count;
         while (low < high)
         {

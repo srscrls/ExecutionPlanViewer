@@ -55,6 +55,8 @@ SQL links are best-effort. Optimisation can reorder or eliminate joins, expand v
 
 ### Attach a local procedure when SQL is truncated
 
+With **Follow SQL** enabled, click a scan or seek to select the matching table. Yellow highlights mark matching parameter comparisons in WHERE or ON. For example, a range on a timestamp can highlight both bounds. When several branches reuse an alias, the viewer looks for one SELECT containing all supported comparisons on that alias. It checks the column, operator and parameter together. It leaves ambiguous matches unselected. Expressions introduced by optimisation may only appear in the ShowPlan hint.
+
 In **SQL statement**, choose **Load SQL** for a .sql file or **Paste SQL** for clipboard text. Use the version that produced the plan. The application parses the source locally and never executes it. The script remains attached to the current plan in memory until you choose **Detach**, replace it or open another plan.
 
 The editor shows a candidate only when one SELECT, INSERT, UPDATE, DELETE or MERGE matches the captured tokens. Matching ignores comments, whitespace and keyword casing. A long incomplete prefix can identify a candidate too. Repeated statements, dynamic SQL, incompatible versions, broken tokens or unsupported syntax may prevent a match. Check the source label. When no unique match exists, the editor keeps the captured SQL. The original XML, timings and analysis always remain unchanged.

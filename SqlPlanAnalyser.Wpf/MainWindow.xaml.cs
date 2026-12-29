@@ -79,6 +79,11 @@ public partial class MainWindow : Window
                 colouring.Tokens = model.Navigation?.Tokens ?? [];
                 SqlEditor.TextArea.TextView.Redraw();
             }
+            if (args.PropertyName == nameof(model.SqlTarget))
+            {
+                colouring.Predicates = model.SqlTarget.Predicates;
+                SqlEditor.TextArea.TextView.Redraw();
+            }
             if (args.PropertyName is nameof(model.SqlTarget) or nameof(model.SelectedRow) or nameof(model.Statement))
                 RevealSource();
             if (args.PropertyName == nameof(model.SelectedRank))

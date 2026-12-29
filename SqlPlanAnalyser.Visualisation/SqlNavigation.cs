@@ -8,6 +8,10 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
 {
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     private readonly List<NamedTableReference> tables = [];
+    private readonly List<QuerySpecification> queries = [];
+    private readonly List<BooleanComparisonExpression> comparisons = [];
+    private readonly Dictionary<NamedTableReference, List<BooleanComparisonExpression>> tableComparisons = [];
+    private readonly Dictionary<PlanOperator, SqlRange[]> highlights = [];
     private readonly List<QualifiedJoin> joins = [];
     private readonly List<TSqlFragment> predicates = [];
     private readonly Dictionary<QualifiedJoin, string?[]> joinReferences = [];
@@ -27,6 +31,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         valid = errors.Count == 0;
         if (!valid) return;
         script.Accept(this);
+        IndexComparisons(token);
         foreach (var join in joins)
         {
             token.ThrowIfCancellationRequested();
@@ -37,6 +42,47 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
             token.ThrowIfCancellationRequested();
             if (IsAccess(op)) matches.Add(op, FindTable(op));
         }
+    }
+
+    public override void Visit(QuerySpecification node) => queries.Add(node);
+    public override void Visit(BooleanComparisonExpression node) => comparisons.Add(node);
+
+    private void IndexComparisons(CancellationToken token)
+    {
+        // The smallest enclosing SELECT owns the alias, including individual UNION branches.
+        QuerySpecification? Scope(TSqlFragment node) =>
+            queries.Where(q => Inside(node, q)).MinBy(q => q.FragmentLength);
+        var owners = tables.ToDictionary(t => t, t => Scope(t));
+        foreach (var expression in comparisons)
+        {
+            token.ThrowIfCancellationRequested();
+            if (expression.FirstExpression is not ColumnReferenceExpression column ||
+                expression.SecondExpression is not VariableReference ||
+                Qualifier(column) is not string alias || Scope(expression) is not { } scope ||
+                !predicates.Any(p => Inside(p, scope) && Inside(expression, p))) continue;
+            var candidates = tables.Where(t => owners[t] == scope && Names.Equals(alias, Qualifier(t))).Take(2).ToArray();
+            if (candidates.Length != 1) continue;
+            var table = candidates[0];
+            if (!tableComparisons.TryGetValue(table, out var list)) tableComparisons.Add(table, list = []);
+            list.Add(expression);
+        }
+    }
+
+    private static bool Matches(BooleanComparisonExpression expression, ParameterComparison expected)
+    {
+        var op = expression.ComparisonType switch
+        {
+            BooleanComparisonType.Equals => "EQ",
+            BooleanComparisonType.GreaterThan => "GT",
+            BooleanComparisonType.GreaterThanOrEqualTo => "GE",
+            BooleanComparisonType.LessThan => "LT",
+            BooleanComparisonType.LessThanOrEqualTo => "LE",
+            _ => null
+        };
+        return op == expected.Comparison &&
+            expression.FirstExpression is ColumnReferenceExpression column &&
+            Names.Equals(column.MultiPartIdentifier.Identifiers[^1].Value, Unquote(expected.Column)) &&
+            expression.SecondExpression is VariableReference variable && Names.Equals(variable.Name, expected.Parameter);
     }
 
     public override void Visit(NamedTableReference node) => tables.Add(node);
@@ -77,7 +123,21 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
             Compatible(op.Schema, t.SchemaObject.SchemaIdentifier) &&
             Compatible(op.Database, t.SchemaObject.DatabaseIdentifier) &&
             (t.SchemaObject.SchemaIdentifier != null || !ctes.Contains(t.SchemaObject.BaseIdentifier.Value)) &&
-            (op.Alias == null || Names.Equals(Unquote(op.Alias), Qualifier(t)))).Take(2).ToArray();
+            (op.Alias == null || Names.Equals(Unquote(op.Alias), Qualifier(t)))).ToArray();
+        if (op.ParameterComparisons.Count > 0)
+        {
+            // Require the entire set in one scope. Never combine evidence across repeated aliases.
+            var matching = candidates.Where(t => tableComparisons.TryGetValue(t, out var list) &&
+                op.ParameterComparisons.All(expected => list.Any(c => Matches(c, expected)))).Take(2).ToArray();
+            if (matching.Length == 1)
+            {
+                var expressions = tableComparisons[matching[0]]
+                    .Where(c => op.ParameterComparisons.Any(expected => Matches(c, expected))).ToArray();
+                if (expressions.Length == op.ParameterComparisons.Count)
+                    highlights[op] = expressions.Select(c => new SqlRange(c.StartOffset, c.FragmentLength)).ToArray();
+                return matching[0];
+            }
+        }
         return candidates.Length == 1 ? candidates[0] : null;
     }
 
@@ -99,6 +159,8 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
             return new("No unique table reference matches this operator.");
         var name = table.SchemaObject;
         var target = new SqlLink($"Table reference · {op.Table}", name.StartOffset, name.FragmentLength);
+        if (highlights.TryGetValue(op, out var ranges))
+            return target with { Message = $"Matched {op.Table} · {ranges.Length} {(ranges.Length == 1 ? "predicate" : "predicates")} highlighted", Predicates = ranges };
         if (op.PredicateColumns.Count != 1 || !Unique(Qualifier(table))) return target;
         var candidates = columns.Where(c => c.MultiPartIdentifier?.Identifiers is { Count: > 0 } ids &&
             Names.Equals(ids[^1].Value, Unquote(op.PredicateColumns[0])) &&

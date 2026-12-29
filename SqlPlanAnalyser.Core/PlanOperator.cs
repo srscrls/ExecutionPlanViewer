@@ -16,6 +16,7 @@ public sealed class PlanOperator
     public string? Schema { get; init; }
     public string? Table { get; init; }
     public string? Alias { get; init; }
+    public IReadOnlyList<ParameterComparison> ParameterComparisons { get; init; } = [];
     public string? PredicateText { get; init; }
     public IReadOnlyList<string> PredicateColumns { get; init; } = [];
     public string? Index { get; init; }

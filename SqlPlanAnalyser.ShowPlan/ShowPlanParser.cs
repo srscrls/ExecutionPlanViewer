@@ -141,6 +141,41 @@ public static class ShowPlanParser
         }
     }
 
+    private static IEnumerable<ParameterComparison> ReadParameterComparisons(XElement[] local, XElement? obj)
+    {
+        if (obj == null) yield break;
+        foreach (var compare in local.Where(e => e.Name.LocalName == "Compare"))
+        {
+            if (!compare.Ancestors().TakeWhile(a => a.Name.LocalName != "RelOp").Any(a => a.Name.LocalName == "Predicate"))
+                continue;
+            var operands = compare.Elements().ToArray();
+            if (operands.Length != 2 || Attr(compare, "CompareOp") is not string comparison ||
+                Child(operands[0], "Identifier") is not { } identifier ||
+                Child(identifier, "ColumnReference") is not { } reference ||
+                Attr(reference, "Table") != Attr(obj, "Table") || Attr(reference, "Alias") != Attr(obj, "Alias") ||
+                Attr(reference, "Column") is not string column) continue;
+
+            // A parameter may be wrapped in an implicit conversion under a computed constant.
+            var scalar = operands[1];
+            while (scalar != null)
+            {
+                if (Child(scalar, "Convert") is { } conversion && Flag(conversion, "Implicit") == true)
+                    scalar = Child(conversion, "ScalarOperator");
+                else if (Child(scalar, "Identifier") is { } id && Child(id, "ColumnReference") is { } value &&
+                    Attr(value, "Table") == null && Attr(value, "Column") is string name)
+                {
+                    if (name.StartsWith('@'))
+                    {
+                        yield return new(column, comparison, name);
+                        break;
+                    }
+                    scalar = Child(value, "ScalarOperator");
+                }
+                else break;
+            }
+        }
+    }
+
     private static PlanOperator ParseOperator(XElement node, PlanOperator? parent, QueryStatistics? query)
     {
         var local = LocalElements(node).ToArray();
@@ -155,6 +190,7 @@ public static class ShowPlanParser
             Physical = Attr(node, "PhysicalOp"), Logical = Attr(node, "LogicalOp"),
             Database = Attr(obj, "Database"), Schema = Attr(obj, "Schema"),
             Table = Attr(obj, "Table"), Index = Attr(obj, "Index"), Alias = Attr(obj, "Alias"),
+            ParameterComparisons = ReadParameterComparisons(local, obj).Distinct().ToArray(),
             PredicateText = local.Where(e => e.Name.LocalName == "Predicate")
                 .Select(e => Attr(Child(e, "ScalarOperator"), "ScalarString")).FirstOrDefault(text => text != null),
             PredicateColumns = local.Where(e => e.Name.LocalName == "ColumnReference" &&
