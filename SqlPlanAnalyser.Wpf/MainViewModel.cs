@@ -14,6 +14,19 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     [ObservableProperty] private string status = "Open a .sqlplan or .xml file, or paste a copied XML plan.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
+    [ObservableProperty] private StatementOverview? overview;
+    [ObservableProperty] private bool showingStatements;
+
+    [RelayCommand]
+    private void ShowStatements() => ShowingStatements = Overview != null;
+
+    [RelayCommand]
+    private void ShowExecutionPlan(PlanTimeSummary? selection)
+    {
+        if (selection?.Statement is { } target) Statement = target;
+        ShowingStatements = false;
+    }
+
     [ObservableProperty] private PlanLayout? layout;
     [ObservableProperty] private bool orderByNodeId;
     partial void OnOrderByNodeIdChanged(bool value) => RefreshOperators();
@@ -151,13 +164,16 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         {
             var plan = paste ? await source.LoadClipboardAsync(token) : await source.LoadAsync(path, token);
             token.ThrowIfCancellationRequested();
-            var coverage = await Task.Run(() => new PlanCoverage(plan.Statements), token);
+            var (coverage, overview) = await Task.Run(() =>
+                (new PlanCoverage(plan.Statements), new StatementOverview(plan.Statements)), token);
             token.ThrowIfCancellationRequested();
             AttachSqlCommand.Cancel();
             procedure = null;
             HasSource = false;
             this.plan = plan;
             Statements = plan.Statements;
+            Overview = overview;
+            ShowingStatements = Statements.Count > 1;
             Statement = Statements[0];
             Status = $"{Path.GetFileName(path)}   ·   {Statements.Count} statements   ·   {coverage.Label}   ·   Build {plan.Build ?? "unknown"}";
         }

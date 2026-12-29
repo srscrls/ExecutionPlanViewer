@@ -3,19 +3,23 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using SqlPlanAnalyser.Analysis;
-using SqlPlanAnalyser.Core;
+using System.Windows.Input;
 
 namespace SqlPlanAnalyser.Wpf;
 
-public partial class TimingsWindow : Window
+public partial class StatementsView : UserControl
 {
-    public PlanStatement? SelectedStatement => (Statements.SelectedItem as PlanTimeSummary)?.Statement;
-
-    public TimingsWindow(IReadOnlyList<PlanStatement> statements, PlanStatement? initial = null)
+    public StatementsView()
     {
         InitializeComponent();
-        DataContext = PlanTimeSummary.Summarise(statements);
-        var rows = statements.Select(PlanTimeSummary.ForStatement).ToList();
+        DataContextChanged += (_, args) =>
+        {
+            if (args.NewValue is StatementOverview overview) LoadRows(overview.Rows);
+        };
+    }
+
+    private void LoadRows(IReadOnlyList<PlanTimeSummary> rows)
+    {
         Highlight(nameof(PlanTimeSummary.CpuMs), rows.Max(r => r.CpuMs));
         Highlight(nameof(PlanTimeSummary.ElapsedMs), rows.Max(r => r.ElapsedMs));
         Highlight(nameof(PlanTimeSummary.CompileCpuMs), rows.Max(r => r.CompileCpuMs));
@@ -23,20 +27,12 @@ public partial class TimingsWindow : Window
         Highlight(nameof(PlanTimeSummary.UdfCpuMs), rows.Max(r => r.UdfCpuMs));
         Highlight(nameof(PlanTimeSummary.UdfElapsedMs), rows.Max(r => r.UdfElapsedMs));
         Statements.ItemsSource = rows;
-        Sort(Statements, "Statement.Number", ListSortDirection.Ascending);
-
-        if (initial != null && rows.FirstOrDefault(r => ReferenceEquals(r.Statement, initial)) is { } selected)
-        {
-            Statements.SelectedItem = selected;
-            Statements.ScrollIntoView(selected);
-        }
-    }
-
-    private static void Sort(DataGrid grid, string path, ListSortDirection direction)
-    {
-        grid.Items.SortDescriptions.Add(new(path, direction));
-        grid.Columns.Single(c => c.SortMemberPath == path).SortDirection = direction;
-        grid.SelectedIndex = 0;
+        Statements.Items.SortDescriptions.Clear();
+        foreach (var column in Statements.Columns) column.SortDirection = null;
+        Statements.Items.SortDescriptions.Add(new("Statement.Number", ListSortDirection.Ascending));
+        Statements.Columns[0].SortDirection = ListSortDirection.Ascending;
+        Statements.SelectedIndex = 0;
+        if (Statements.SelectedItem != null) Statements.ScrollIntoView(Statements.SelectedItem);
     }
 
     private void Highlight(string path, long? maximum)
@@ -51,8 +47,17 @@ public partial class TimingsWindow : Window
         column.ElementStyle = style;
     }
 
-    private void OpenStatement(object sender, RoutedEventArgs e)
+    private void OnRowDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (SelectedStatement != null) DialogResult = true;
+        if (e.ChangedButton != MouseButton.Left || sender is not DataGridRow { Item: PlanTimeSummary row }) return;
+        OpenButton.Command?.Execute(row);
+        e.Handled = true;
+    }
+
+    private void OnGridKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Statements.SelectedItem is not PlanTimeSummary row) return;
+        OpenButton.Command?.Execute(row);
+        e.Handled = true;
     }
 }

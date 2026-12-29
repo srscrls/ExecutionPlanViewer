@@ -70,6 +70,13 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, e) =>
         {
+            if (model.ShowingStatements) return;
+            if (e.Key == Key.Escape && model.Overview != null && !Statements.IsDropDownOpen && !e.Handled)
+            {
+                model.ShowStatementsCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
             if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control) return;
             SearchBox.Focus();
             SearchBox.SelectAll();
@@ -183,16 +190,6 @@ public partial class MainWindow : Window
         SourceGap.Height = new GridLength(show ? 9 : 0);
         SourceRow.MinHeight = show ? 125 : 0;
         SourceRow.Height = show ? sourceHeight : new GridLength(0);
-    }
-
-    private void ShowTimings(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is not MainViewModel model || model.Statements.Count == 0) return;
-        var dialog = new TimingsWindow(model.Statements, model.Statement) { Owner = this };
-        if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
-        {
-            model.Statement = dialog.SelectedStatement;
-        }
     }
 
     private void EditThresholds(object sender, RoutedEventArgs e)

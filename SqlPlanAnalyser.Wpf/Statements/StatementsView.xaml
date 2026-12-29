@@ -1,10 +1,9 @@
-<Window x:Class="SqlPlanAnalyser.Wpf.TimingsWindow"
+<UserControl x:Class="SqlPlanAnalyser.Wpf.StatementsView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:SqlPlanAnalyser.Wpf"
- Title="Statement timings" WindowStartupLocation="CenterOwner"
- Width="1240" Height="760" MinWidth="680" MinHeight="420" Background="#F2F5F8">
- <Window.Resources>
+ Background="#F2F5F8">
+ <UserControl.Resources>
   <local:DurationConverter x:Key="Duration"/>
   <Style TargetType="DataGrid">
    <Setter Property="AutoGenerateColumns" Value="False"/>
@@ -17,8 +16,8 @@
    <Setter Property="AlternatingRowBackground" Value="#F6F9FC"/>
    <Setter Property="Background" Value="White"/>
   </Style>
- </Window.Resources>
- <DockPanel Margin="18">
+ </UserControl.Resources>
+ <DockPanel Margin="18" DataContext="{Binding Totals}">
   <DockPanel DockPanel.Dock="Top" Margin="3,0,3,6">
    <TextBlock DockPanel.Dock="Right" Text="{Binding StatementCount, StringFormat={}{0:N0} statements}" Foreground="#476477" VerticalAlignment="Center" FontSize="15"/>
    <TextBlock Text="Reported query times" FontSize="21" FontWeight="SemiBold" Foreground="#162E48"/>
@@ -73,8 +72,20 @@
    <Run Text="{Binding QueryCount, Mode=OneWay}"/> queries.
   </TextBlock>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
-   <Button Content="Open statement" Click="OpenStatement" IsDefault="True" Padding="16,6" Background="#B6EFE7"/>
-   <Button Content="Close" IsCancel="True" Padding="16,6" Margin="10,0"/>
+   <Button x:Name="OpenButton" Content="Open statement" Padding="16,6" Background="#B6EFE7"
+           Command="{Binding DataContext.ShowExecutionPlanCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+           CommandParameter="{Binding SelectedItem, ElementName=Statements}">
+    <Button.Style>
+     <Style TargetType="Button">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding SelectedItem, ElementName=Statements}" Value="{x:Null}">
+        <Setter Property="IsEnabled" Value="False"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </Button.Style>
+   </Button>
+   <TextBlock Text="Double-click a row or press Enter to open its execution plan." VerticalAlignment="Center" Margin="12,0" Foreground="#476477"/>
   </DockPanel>
     <DockPanel>
      <WrapPanel DockPanel.Dock="Top" Margin="6,8">
@@ -82,7 +93,12 @@
       <TextBlock Background="#FFE7AF" Text="50–79%" Padding="7,3" Margin="10,0,5,0"/>
       <TextBlock Background="#FFAE99" Text="80–100%" Padding="7,3"/>
      </WrapPanel>
-     <DataGrid x:Name="Statements" FrozenColumnCount="1" RowHeight="92">
+     <DataGrid x:Name="Statements" FrozenColumnCount="1" RowHeight="92" PreviewKeyDown="OnGridKeyDown">
+      <DataGrid.RowStyle>
+       <Style TargetType="DataGridRow">
+        <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick"/>
+       </Style>
+      </DataGrid.RowStyle>
       <DataGrid.Columns>
        <DataGridTextColumn Header="Statement" SortMemberPath="Statement.Number" Binding="{Binding Statement.Number}" Width="92"/>
        <DataGridTextColumn Header="SQL" Binding="{Binding Statement.Sql}" Width="*" MinWidth="260">
@@ -111,4 +127,4 @@
      </DataGrid>
     </DockPanel>
  </DockPanel>
-</Window>
+</UserControl>
