@@ -1,0 +1,20 @@
+<!-- Reduced from a local MAXDOP 1, row-mode STATISTICS XML capture. See TIMING.md. -->
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Build="17.0.1000.7">
+  <BatchSequence><Batch><Statements><StmtSimple StatementType="SELECT">
+    <QueryPlan DegreeOfParallelism="0">
+      <QueryTimeStats CpuTime="33" ElapsedTime="33"/>
+      <RelOp NodeId="0" PhysicalOp="Sort" Parallel="0">
+        <RunTimeInformation>
+          <RunTimeCountersPerThread Thread="0" ActualRows="1" ActualCPUms="33" ActualElapsedms="33" ActualExecutions="1" ActualExecutionMode="Row"/>
+        </RunTimeInformation>
+        <Sort>
+          <RelOp NodeId="1" PhysicalOp="Table-valued function" Parallel="0">
+            <RunTimeInformation>
+              <RunTimeCountersPerThread Thread="0" ActualRows="250000" ActualCPUms="10" ActualElapsedms="10" ActualExecutions="1" ActualExecutionMode="Row"/>
+            </RunTimeInformation>
+          </RelOp>
+        </Sort>
+      </RelOp>
+    </QueryPlan>
+  </StmtSimple></Statements></Batch></BatchSequence>
+</ShowPlanXML>

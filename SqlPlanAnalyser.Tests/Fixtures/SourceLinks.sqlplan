@@ -1,0 +1,35 @@
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+  <BatchSequence>
+    <Batch><Statements>
+      <StmtSimple StatementId="1" StatementText="SELECT a.Id, b.Id FROM [dbo].[Items] AS a JOIN dbo.Items AS b ON b.ParentId = a.Id WHERE a.Code = 'dbo.Items' /* FROM dbo.Items */">
+        <QueryPlan>
+          <RelOp NodeId="0" PhysicalOp="Hash Match" LogicalOp="Inner Join">
+            <Hash>
+              <RelOp NodeId="1" PhysicalOp="Table Scan">
+                <TableScan><Object Schema="[dbo]" Table="[Items]" Alias="[b]"/></TableScan>
+              </RelOp>
+              <RelOp NodeId="2" PhysicalOp="Clustered Index Seek">
+                <IndexScan>
+                  <Object Schema="[dbo]" Table="[Items]" Alias="[a]" Index="[IX_Code]"/>
+                  <SeekPredicates><SeekPredicateNew><SeekKeys><Prefix>
+                    <RangeColumns><ColumnReference Table="[Items]" Alias="[a]" Column="Code"/></RangeColumns>
+                  </Prefix></SeekKeys></SeekPredicateNew></SeekPredicates>
+                </IndexScan>
+              </RelOp>
+            </Hash>
+          </RelOp>
+        </QueryPlan>
+      </StmtSimple>
+    </Statements></Batch>
+    <Batch><Statements>
+      <StmtSimple StatementId="1" StatementText="SELECT Id FROM sales.Items">
+        <QueryPlan>
+          <RelOp NodeId="0" PhysicalOp="Index Scan">
+            <IndexScan><Object Schema="[sales]" Table="[Items]"/></IndexScan>
+            <FutureProperty Preserve="yes"/>
+          </RelOp>
+        </QueryPlan>
+      </StmtSimple>
+    </Statements></Batch>
+  </BatchSequence>
+</ShowPlanXML>

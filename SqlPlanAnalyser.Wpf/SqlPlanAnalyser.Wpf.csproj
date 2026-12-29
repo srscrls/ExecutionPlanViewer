@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\SqlPlanAnalyser.Core\SqlPlanAnalyser.Core.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Infrastructure\SqlPlanAnalyser.Infrastructure.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Analysis\SqlPlanAnalyser.Analysis.csproj" />
+    <ProjectReference Include="..\SqlPlanAnalyser.Visualisation\SqlPlanAnalyser.Visualisation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

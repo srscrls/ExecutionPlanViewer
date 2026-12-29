@@ -1,0 +1,32 @@
+<!-- Synthetic diagnostic cases. The scan has one invocation per worker. -->
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+  <BatchSequence><Batch><Statements>
+    <StmtSimple StatementType="SELECT" StatementText="SELECT Id FROM dbo.Items WHERE Code = @code ORDER BY Id">
+      <QueryPlan DegreeOfParallelism="2">
+        <QueryTimeStats CpuTime="230" ElapsedTime="204"/>
+        <RelOp NodeId="0" PhysicalOp="Sort" Parallel="true">
+          <Warnings>
+            <SpillToTempDb SpillLevel="2" SpilledThreadCount="1"/>
+            <SortSpillDetails WritesToTempDb="1200" ReadsFromTempDb="1000"/>
+          </Warnings>
+          <Sort>
+            <RelOp NodeId="1" PhysicalOp="Index Scan" LogicalOp="Index Scan" EstimateRows="10"
+                   EstimateRebinds="0" EstimateRewinds="0" Parallel="true">
+              <RunTimeInformation>
+                <RunTimeCountersPerThread Thread="0" ActualRows="0" ActualCPUms="0" ActualElapsedms="400" ActualExecutions="0"/>
+                <RunTimeCountersPerThread Thread="1" ActualRows="2000" ActualRowsRead="200000" ActualCPUms="180" ActualElapsedms="201" ActualExecutionMode="Row" ActualExecutions="1"/>
+                <RunTimeCountersPerThread Thread="2" ActualRows="0" ActualRowsRead="0" ActualCPUms="20" ActualElapsedms="190" ActualExecutionMode="Row" ActualExecutions="1"/>
+              </RunTimeInformation>
+              <IndexScan>
+                <Object Table="[Items]"/>
+                <Predicate><ScalarOperator ScalarString="CONVERT_IMPLICIT(int,[Code],0)">
+                  <Convert Implicit="1" DataType="int"/>
+                </ScalarOperator></Predicate>
+              </IndexScan>
+            </RelOp>
+          </Sort>
+        </RelOp>
+      </QueryPlan>
+    </StmtSimple>
+  </Statements></Batch></BatchSequence>
+</ShowPlanXML>

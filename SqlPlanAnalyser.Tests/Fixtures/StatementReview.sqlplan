@@ -1,0 +1,32 @@
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+ <BatchSequence>
+  <Batch><Statements>
+   <StmtSimple StatementId="1" StatementOptmLevel="FULL" StatementOptmEarlyAbortReason="TimeOut" RetrievedFromCache="true">
+    <QueryPlan DegreeOfParallelism="1" CompileCPU="6" CompileTime="9">
+     <QueryTimeStats CpuTime="1200" ElapsedTime="1400" UdfCpuTime="100" UdfElapsedTime="120"/>
+     <WaitStats><Wait WaitType="LCK_M_S" WaitTimeMs="75" WaitCount="3"/></WaitStats>
+     <MemoryGrantInfo RequestedMemory="16384" GrantedMemory="16384" MaxUsedMemory="2048"/>
+     <MissingIndexes><MissingIndexGroup Impact="65.2"><MissingIndex Schema="[dbo]" Table="[Orders]">
+      <ColumnGroup Usage="EQUALITY"><Column Name="[CustomerId]"/></ColumnGroup>
+     </MissingIndex></MissingIndexGroup></MissingIndexes>
+     <RelOp PhysicalOp="Nested Loops" NodeId="0" Parallel="0">
+      <NestedLoops>
+       <RelOp PhysicalOp="Table Spool" NodeId="1" Parallel="0">
+        <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualExecutions="1" ActualLogicalReads="1100"/></RunTimeInformation>
+       </RelOp>
+       <RelOp PhysicalOp="Clustered Index Seek" NodeId="2" Parallel="0">
+        <RunTimeInformation><RunTimeCountersPerThread Thread="0" ActualExecutions="1000" ActualLogicalReads="10000" ActualRowsRead="1200" ActualRows="10"/></RunTimeInformation>
+        <IndexScan Lookup="1"><SeekPredicates/><Predicate><ScalarOperator ScalarString="[Status] = 1"/></Predicate></IndexScan>
+       </RelOp>
+      </NestedLoops>
+     </RelOp>
+    </QueryPlan>
+   </StmtSimple>
+   <StmtSimple StatementId="2"><QueryPlan CompileCPU="0" CompileTime="1"><QueryTimeStats CpuTime="0" ElapsedTime="4"/></QueryPlan></StmtSimple>
+  </Statements></Batch>
+  <Batch><Statements><StmtSimple StatementId="1"><QueryPlan>
+   <MemoryGrantInfo RequestedMemory="4096" GrantedMemory="2048" MaxUsedMemory="2048"/>
+   <RelOp NodeId="0" PhysicalOp="Sort"><Warnings><SpillToTempDb/></Warnings></RelOp>
+  </QueryPlan></StmtSimple></Statements></Batch>
+ </BatchSequence>
+</ShowPlanXML>

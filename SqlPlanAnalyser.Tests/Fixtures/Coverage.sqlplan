@@ -1,0 +1,25 @@
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan">
+  <BatchSequence><Batch><Statements>
+    <StmtSimple StatementText="SELECT Id + 1 FROM dbo.Items">
+      <QueryPlan DegreeOfParallelism="1">
+        <RelOp NodeId="0" PhysicalOp="Compute Scalar" Parallel="false" EstimatedTotalSubtreeCost="0.02">
+          <ComputeScalar>
+            <RelOp NodeId="1" PhysicalOp="Table Scan" Parallel="false" EstimatedTotalSubtreeCost="0.01">
+              <RunTimeInformation>
+                <RunTimeCountersPerThread Thread="0" ActualExecutionMode="Row" ActualExecutions="1" ActualCPUms="0" ActualElapsedms="4"/>
+              </RunTimeInformation>
+            </RelOp>
+          </ComputeScalar>
+        </RelOp>
+      </QueryPlan>
+    </StmtSimple>
+    <StmtSimple StatementText="SELECT Id FROM dbo.Items ORDER BY Id">
+      <QueryPlan>
+        <MemoryGrantInfo GrantedMemory="0" MaxUsedMemory="0"/>
+        <RelOp NodeId="0" PhysicalOp="Sort" EstimatedTotalSubtreeCost="0.45">
+          <Sort><RelOp NodeId="1" PhysicalOp="Table Scan" EstimatedTotalSubtreeCost="0.125"/></Sort>
+        </RelOp>
+      </QueryPlan>
+    </StmtSimple>
+  </Statements></Batch></BatchSequence>
+</ShowPlanXML>

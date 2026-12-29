@@ -1,0 +1,25 @@
+<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Build="15.0.2000.5">
+  <BatchSequence>
+    <Batch><Statements>
+      <StmtSimple StatementText="EXEC dbo.FindItem" StatementType="EXECUTE">
+        <StoredProc ProcName="dbo.FindItem"><Statements>
+          <StmtSimple StatementId="1" StatementText="SELECT Id FROM dbo.Items WHERE Id = @Id">
+            <QueryPlan>
+              <RelOp NodeId="0" PhysicalOp="Index Seek" Parallel="0" EstimateRows="1" EstimateIO="0.03" EstimateCPU="0.001">
+                <IndexScan><SeekPredicates><SeekPredicateNew/></SeekPredicates></IndexScan>
+              </RelOp>
+            </QueryPlan>
+          </StmtSimple>
+        </Statements></StoredProc>
+      </StmtSimple>
+      <StmtSimple StatementId="2" StatementText="SELECT 1">
+        <QueryPlan><RelOp NodeId="0" PhysicalOp="Constant Scan"><ConstantScan/></RelOp></QueryPlan>
+      </StmtSimple>
+    </Statements></Batch>
+    <Batch><Statements>
+      <StmtSimple><QueryPlan><RelOp PhysicalOp="Future Operator" EstimateRows="0">
+        <Extension Value="retained"><RelOp NodeId="8"/><RelOp NodeId="9"/></Extension>
+      </RelOp></QueryPlan></StmtSimple>
+    </Statements></Batch>
+  </BatchSequence>
+</ShowPlanXML>
