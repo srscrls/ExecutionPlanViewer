@@ -17,6 +17,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     public string Summary => StatementDetails.Describe(Statement, AllRows);
     [ObservableProperty] private PlanLayout? layout;
     [ObservableProperty] private bool vertical;
+    [ObservableProperty] private bool compact = true;
+    partial void OnCompactChanged(bool value) => Relayout();
     private readonly SubtreeFolding folding = new();
     [ObservableProperty] private bool autoCollapse;
     [ObservableProperty] private IReadOnlyList<OperatorAnalysis> allRows = [];
@@ -128,7 +130,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         Navigation = null;
         var attached = procedure;
         SqlText = current?.Sql ?? "";
-        SqlOrigin = attached == null ? "Plan text" : "Plan text · no unique source match";
+        SqlOrigin = attached != null ? "Plan text · no unique source match"
+            : SqlText.TrimEnd().Length == 3999 ? "Possibly truncated · load or paste full SQL" : "Plan text";
         if (current == null || string.IsNullOrWhiteSpace(current.Sql))
         {
             SqlTarget = new("No SQL text was supplied for this statement.");
@@ -226,7 +229,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             var fullRanking = Ranking.Count == AllRows.Count ? Ranking : ActiveMetric.Rank(AllRows);
             values = new(AllRows.Count);
             foreach (var entry in fullRanking)
-                if (entry.NumericValue is double number) values.Add(entry.Row.Operator, number);
+                if (entry.NumericValue is double number && entry.Cpu?.IsLowerBound != true && entry.Elapsed?.IsLowerBound != true)
+                    values.Add(entry.Row.Operator, number);
         }
         folding.UpdateAutomatic(Statement.Operators, values, SelectedRow?.Operator);
         Relayout();
@@ -261,11 +265,12 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     {
         if (current == null) return;
         var orientation = Vertical;
+        var compactLayout = Compact;
         var collapsed = folding.Snapshot();
         try
         {
-            var layout = await Task.Run(() => new PlanLayout(current.Operators, orientation, token, collapsed), token);
-            if (!token.IsCancellationRequested && ReferenceEquals(current, Statement) && orientation == Vertical)
+            var layout = await Task.Run(() => new PlanLayout(current.Operators, orientation, token, collapsed, compactLayout), token);
+            if (!token.IsCancellationRequested && ReferenceEquals(current, Statement) && orientation == Vertical && compactLayout == Compact)
                 Layout = layout;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -369,8 +374,21 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         }
     }
 
+    public string SqlObjectHint
+    {
+        get
+        {
+            if (SelectedRow?.Operator is not { Table: not null } op) return "";
+            var alias = op.Alias == null ? "" : $" AS {op.Alias}";
+            var columns = op.PredicateText != null ? $"  ·  Predicate  {op.PredicateText}" : op.PredicateColumns.Count == 0 ? "" :
+                $"  ·  Predicate columns  {string.Join(", ", op.PredicateColumns.Distinct())}";
+            return $"ShowPlan #{op.NodeId}  ·  {op.Table}{alias}{columns}";
+        }
+    }
+
     partial void OnSelectedRowChanged(OperatorAnalysis? value)
     {
+        OnPropertyChanged(nameof(SqlObjectHint));
         if (value != null && folding.Reveal(value.Operator)) Relayout();
         OnPropertyChanged(nameof(FoldLabel));
         ToggleSubtreeCommand.NotifyCanExecuteChanged();
@@ -395,7 +413,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
                 long count => $"{count:N0}{unit}",
                 var number => $"{number:G6}{unit}"
             };
-            Add(name, $"{value} · {label}");
+            Add(name, $"{(metric.IsLowerBound ? "≥ " : "")}{value} · {label}");
             lines.Add(metric.UnavailableReason ?? metric.Provenance);
         }
         Add("Node", op.NodeId);

@@ -122,7 +122,7 @@ public sealed class PlanGraph : FrameworkElement
             MetricReliability.Estimated => " E",
             _ => ""
         };
-        return $"{label}   {DurationConverter.Format(metric?.Value)}{mark}";
+        return $"{label}   {(metric?.IsLowerBound == true ? "≥ " : "")}{DurationConverter.Format(metric?.Value)}{mark}";
     }
 
     public void Select(PlanOperator? op)
@@ -264,7 +264,7 @@ public sealed class PlanGraph : FrameworkElement
         }
         else if (rank is { Cpu: { } cpu, Elapsed: { } elapsed })
         {
-            if (rank.Row.MissingCpuTime || rank.Row.MissingElapsedTime)
+            if (rank.ShowCpuPlaceholder || rank.ShowElapsedPlaceholder)
                 ToolTip += "\n0 ms* means no recorded time. Excluded from ranking.";
             if (rank.RawCpu || rank.RawElapsed)
                 ToolTip += "\nRaw values may include inputs. They do not affect this ranking.";
@@ -347,10 +347,10 @@ public sealed class PlanGraph : FrameworkElement
                 }
                 else
                 {
-                    Label(dc, rank == null ? "Filtered" : rank.Row.MissingCpuTime ? "CPU   0 ms*" : Time(rank.CpuLabel, rank.DisplayCpu),
+                    Label(dc, rank == null ? "Filtered" : rank.ShowCpuPlaceholder ? "CPU   0 ms*" : Time(rank.CpuLabel, rank.DisplayCpu),
                         x, b.Y + (compact ? 35 : 43), compact ? 16 : 14, Ink, true, dpi);
                     if (rank != null)
-                        Label(dc, rank.Row.MissingElapsedTime ? "Elapsed   0 ms*" : Time(rank.ElapsedLabel, rank.DisplayElapsed), x, b.Y + (compact ? 62 : 63), compact ? 16 : 14, Ink, true, dpi);
+                        Label(dc, rank.ShowElapsedPlaceholder ? "Elapsed   0 ms*" : Time(rank.ElapsedLabel, rank.DisplayElapsed), x, b.Y + (compact ? 62 : 63), compact ? 16 : 14, Ink, true, dpi);
                     if (!compact) Label(dc, rank is { RawCpu: true, RawElapsed: true } ? "Reported · scope unavailable" : metricName, x, b.Y + 86, 12, Muted, false, dpi);
                 }
             }

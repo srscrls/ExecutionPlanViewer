@@ -2,11 +2,13 @@ using SqlPlanAnalyser.Core;
 
 namespace SqlPlanAnalyser.Analysis;
 
-public sealed record OperatorFilter(string Name, Func<PlanOperator, bool> Matches)
+public sealed record OperatorFilter(string Name, Func<PlanOperator, bool> Matches, int? CpuThresholdPercent = null)
 {
     public static IReadOnlyList<OperatorFilter> Choices { get; } =
     [
         new("All operators", _ => true),
+        new("High CPU > 80% of peak", _ => true, 80),
+        new("High/medium CPU > 60% of peak", _ => true, 60),
         new("With warnings", op => op.Warnings.Count > 0),
         new("With predicates", op => op.Predicates.Count > 0),
         new("Parallel", op => op.Parallel == true),
@@ -18,6 +20,11 @@ public sealed record OperatorFilter(string Name, Func<PlanOperator, bool> Matche
 
     public IEnumerable<OperatorAnalysis> Apply(IEnumerable<OperatorAnalysis> rows, string search)
     {
+        if (CpuThresholdPercent is int percent)
+        {
+            var peak = rows.Max(row => row.VerifiedSelfCpuMs);
+            rows = rows.Where(row => row.VerifiedSelfCpuMs * 100m > peak * (decimal)percent);
+        }
         var terms = search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return rows.Where(row => Matches(row.Operator) && terms.All(term => Contains(row.Operator, term)));
     }

@@ -5,6 +5,43 @@ namespace SqlPlanAnalyser.Tests;
 
 public class PartialTimingTests
 {
+    [Fact]
+    public async Task ScalarBoundsPreserveRepeatedTotalsWithoutEnablingSubtraction()
+    {
+        var sort = Node(3, "Sort", 259, 260, Node(4, "Index Scan", 239, 240, calls: 74), 74);
+        var tree = Node(0, "Filter", 341, 343,
+            Node(1, "Compute Scalar", null, 0, Node(2, "Compute Scalar", null, 0, sort)));
+        var rows = await Analyse(tree);
+        Assert.Null(rows[0].Timing.Cpu.SelfMs.Value);
+        Assert.Null(rows[3].Timing.Elapsed.SelfMs.Value);
+        Assert.False(rows[3].Timing.Cpu.SubtreeMs.IsLowerBound);
+        var card = RankingMetric.TimeScopes[1].Rank(rows).Single(r => r.Row == rows[1]);
+        Assert.False(card.ShowCpuPlaceholder);
+        Assert.True(card.DisplayCpu!.IsLowerBound);
+        Assert.Equal(259, card.DisplayCpu.Value);
+        Assert.Equal(260, card.DisplayElapsed!.Value);
+        Assert.Null(card.Row.Timing.Cpu.ReportedMs.Value);
+        Assert.Null(card.Row.Timing.Cpu.SelfMs.Value);
+        Assert.Null((await Analyse(tree, estimate: false))[1].Timing.Cpu.SubtreeMs.Value);
+        Assert.Null((await Analyse(tree, "ExclusiveProfileTimeActive='bad'"))[1].Timing.Cpu.SubtreeMs.Value);
+        Assert.Null((await Analyse(tree.Replace("Row", "Batch")))[1].Timing.Cpu.SubtreeMs.Value);
+    }
+
+    [Fact]
+    public async Task CpuFilterUsesStrictThresholdAgainstVerifiedPeakBeforeSearch()
+    {
+        var inputs = Node(1, "Table Scan", 100, 100) + Node(2, "Index Scan", 80, 90)
+            + Node(3, "Index Scan", 60, 1000) + Node(4, "Index Scan", 0, 0);
+        var rows = await Analyse(Node(0, "Concatenation", 999, 999, inputs));
+        var high = OperatorFilter.Choices.Single(f => f.CpuThresholdPercent == 80);
+        var medium = OperatorFilter.Choices.Single(f => f.CpuThresholdPercent == 60);
+        Assert.Same(rows[1], Assert.Single(high.Apply(rows, "")));
+        Assert.Empty(high.Apply(rows, "Index"));
+        Assert.Same(rows[2], Assert.Single(medium.Apply(rows, "Index")));
+        Assert.Empty(medium.Apply([rows[4]], ""));
+        Assert.Empty(high.Apply([], ""));
+    }
+
     private static string Node(int id, string name, long? cpu, long elapsed, string children = "", int calls = 1)
     {
         var record = cpu == null ? "" : $"""

@@ -36,7 +36,7 @@ public static class TimingAnalyser
         var rejection = query == null ? null : ValidateExecution(nodes, query, parallel);
         // Never infer scope from version, matching durations or a partial set of workers.
         bool estimate = estimateInclusiveRows && rejection == null && !parallel &&
-            query is { ExclusiveProfileTimeActive: null } &&
+            query is { ExclusiveProfileTimeActive: null, InvalidProfileFlag: false } &&
             nodes.All(n => n.Counters.Count == 0 || n.Counters[0].ExecutionMode == "Row");
         var workers = new Dictionary<PlanOperator, Dictionary<int, TimingBreakdown>>();
         // ShowPlan stores parents before their inputs. Process children first without recursive calls.
@@ -132,6 +132,24 @@ public static class TimingAnalyser
             return new(raw, missing, missing);
         }
 
+        if (estimate && rejection != null)
+        {
+            // Only the opt-in serial row path reaches here. Keep the original self rejection.
+            if (op.Physical == "Compute Scalar" && op.Counters.Count == 0 && op.Children.Count == 1 &&
+                inputFor(op.Children[0])?.SubtreeMs.Value is long input)
+            {
+                var bound = Milliseconds.Estimated(input,
+                    $"Assuming inclusive row timing, input node {op.Children[0].NodeId} supplies a lower bound. Scalar work is unmeasured.")
+                    with { IsLowerBound = true };
+                return Reject(rejection) with { SubtreeMs = bound };
+            }
+            if (op.Counters.Count == 1 && op.Counters[0].Executions > 1 && value is >= 0)
+                return Reject(rejection) with
+                {
+                    SubtreeMs = Milliseconds.Estimated(value.Value,
+                        $"{source}, assumed inclusive row total across {op.Counters[0].Executions} calls.")
+                };
+        }
         if (rejection != null) return Reject(rejection);
         if (query == null) return Reject("No enclosing QueryPlan.");
         if (value == null) return Reject(raw.UnavailableReason!);
@@ -185,6 +203,8 @@ public static class TimingAnalyser
         var inputs = new List<string>();
         foreach (var child in op.Children)
         {
+            if (inputFor(child)?.SubtreeMs.IsLowerBound == true)
+                return NoSelf($"Child {child.NodeId} has only a lower bound. Its unmeasured work cannot be separated.");
             if (RepeatedSerialInput(child))
                 return NoSelf($"Child {child.NodeId} executed repeatedly. Its interval cannot be matched to this call.");
             if (inputFor(child)?.SubtreeMs.Value is not long duration)

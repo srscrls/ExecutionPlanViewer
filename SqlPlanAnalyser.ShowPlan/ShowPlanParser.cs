@@ -155,6 +155,8 @@ public static class ShowPlanParser
             Physical = Attr(node, "PhysicalOp"), Logical = Attr(node, "LogicalOp"),
             Database = Attr(obj, "Database"), Schema = Attr(obj, "Schema"),
             Table = Attr(obj, "Table"), Index = Attr(obj, "Index"), Alias = Attr(obj, "Alias"),
+            PredicateText = local.Where(e => e.Name.LocalName == "Predicate")
+                .Select(e => Attr(Child(e, "ScalarOperator"), "ScalarString")).FirstOrDefault(text => text != null),
             PredicateColumns = local.Where(e => e.Name.LocalName == "ColumnReference" &&
                     e.Ancestors().TakeWhile(a => a != node).Any(a => a.Name.LocalName is "RangeColumns" or "Predicate") &&
                     (Attr(e, "Table") == null || Attr(e, "Table") == Attr(obj, "Table")) &&

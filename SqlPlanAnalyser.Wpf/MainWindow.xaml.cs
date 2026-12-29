@@ -21,7 +21,7 @@ public partial class MainWindow : Window
         {
             model.SelectNode(op);
             if (FollowSql.IsChecked == true && SqlNavigation.Supports(op))
-                SqlTab.IsSelected = true;
+                ShowSource(true);
             RevealSource();
         }
         Graph.NodeClicked += FollowCard;
@@ -30,10 +30,6 @@ public partial class MainWindow : Window
             if (args.OriginalSource is DependencyObject source &&
                 ItemsControl.ContainerFromElement(RankList, source) is ListBoxItem { DataContext: RankedOperator entry })
                 FollowCard(entry.Row.Operator);
-        };
-        SourceTabs.SelectionChanged += (_, args) =>
-        {
-            if (args.OriginalSource == SourceTabs) Dispatcher.InvokeAsync(RevealSource, DispatcherPriority.Loaded);
         };
         Graph.FoldRequested += op =>
         {
@@ -98,7 +94,7 @@ public partial class MainWindow : Window
     private void RevealSource()
     {
         if (DataContext is not MainViewModel model) return;
-        if (SqlTab.IsSelected)
+        if (SqlPanel.Visibility == Visibility.Visible)
         {
             var link = model.SqlTarget;
             SelectText(SqlEditor, link.Start, link.Length);
@@ -171,6 +167,28 @@ public partial class MainWindow : Window
     private void FitPlan(object sender, RoutedEventArgs e) => Graph.Fit();
     private void LocateNode(object sender, RoutedEventArgs e) => Graph.FocusSelection();
 
+    private GridLength sourceHeight = new(2, GridUnitType.Star);
+
+    private void ToggleSource(object sender, RoutedEventArgs e)
+    {
+        bool sql = sender == SqlToggle;
+        ShowSource((sql ? SqlToggle : StatisticsToggle).IsChecked == true ? sql : null);
+    }
+
+    private void ShowSource(bool? sql)
+    {
+        if (SourceRow.Height.Value > 0) sourceHeight = SourceRow.Height;
+        SqlToggle.IsChecked = sql == true;
+        StatisticsToggle.IsChecked = sql == false;
+        SqlPanel.Visibility = sql == true ? Visibility.Visible : Visibility.Collapsed;
+        StatisticsPanel.Visibility = sql == false ? Visibility.Visible : Visibility.Collapsed;
+        SourceSplitter.Visibility = sql.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        SourceGap.Height = new GridLength(sql.HasValue ? 9 : 0);
+        SourceRow.MinHeight = sql.HasValue ? 125 : 0;
+        SourceRow.Height = sql.HasValue ? sourceHeight : new GridLength(0);
+        if (sql == true) Dispatcher.InvokeAsync(RevealSource, DispatcherPriority.Loaded);
+    }
+
     private void ShowTimings(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel model || model.Statements.Count == 0) return;
@@ -178,7 +196,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
         {
             model.Statement = dialog.SelectedStatement;
-            SqlTab.IsSelected = true;
+            ShowSource(true);
         }
     }
 

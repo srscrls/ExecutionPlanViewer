@@ -17,7 +17,7 @@ public sealed class PlanLayout
     // The parser supplies preorder, including every root. Reverse order gives each leaf
     // its own lane and lets a parent use the midpoint of its outermost children.
     public PlanLayout(IReadOnlyList<PlanOperator> operators, bool vertical = false, CancellationToken token = default,
-        IReadOnlySet<PlanOperator>? collapsed = null)
+        IReadOnlySet<PlanOperator>? collapsed = null, bool compact = false)
     {
         Vertical = vertical;
         var depth = new Dictionary<PlanOperator, int>();
@@ -38,16 +38,20 @@ public sealed class PlanLayout
             if (op.Children.Count == 0 || folded != null) leaves++;
         }
 
+        var lanes = compact && !vertical
+            ? CompactLanes.Arrange(operators.Where(depth.ContainsKey).ToArray(), hidden, token)
+            : null;
         double width = 0, height = 0;
         for (int i = operators.Count - 1; i >= 0; i--)
         {
             token.ThrowIfCancellationRequested();
             var op = operators[i];
             if (!depth.TryGetValue(op, out int level)) continue;
-            double x = level * (NodeWidth + 68);
+            double x = level * (NodeWidth + (lanes == null ? 68 : 108));
             double y = level * (NodeHeight + 58);
             var leaf = op.Children.Count == 0 || hidden.ContainsKey(op);
-            if (leaf)
+            if (lanes != null) y = lanes[op] * (NodeHeight + 16);
+            else if (leaf)
             {
                 leaves--;
                 if (vertical) x = leaves * (NodeWidth + 26);

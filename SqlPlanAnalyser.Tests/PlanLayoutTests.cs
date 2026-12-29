@@ -5,6 +5,33 @@ namespace SqlPlanAnalyser.Tests;
 
 public class PlanLayoutTests
 {
+    [Fact]
+    public void CompactLayoutReusesLanesAcrossDepthsWithoutOverlappingCards()
+    {
+        var root = Node();
+        var left = Node(root);
+        var right = Node(root);
+        var deep = Node(right);
+        PlanOperator[] nodes = [root, left, Node(left), Node(left), right, deep, Node(deep), Node(deep)];
+        var normal = new PlanLayout(nodes);
+        var packed = new PlanLayout(nodes, compact: true);
+        Assert.True(packed.Bounds.Height < normal.Bounds.Height);
+        Assert.True(packed.Bounds.Width > normal.Bounds.Width);
+        foreach (var column in packed.Nodes.GroupBy(n => n.Bounds.X))
+        {
+            double bottom = 0;
+            foreach (var node in column)
+            {
+                Assert.True(node.Bounds.Y >= bottom);
+                bottom = node.Bounds.Bottom;
+                Assert.Same(node, packed.HitTest(node.Bounds.CenterX, node.Bounds.CenterY));
+            }
+        }
+        var folded = new PlanLayout(nodes, collapsed: new HashSet<PlanOperator> { right }, compact: true);
+        Assert.Equal(3, folded.Find(right)!.HiddenCount);
+        Assert.Null(folded.Find(deep));
+    }
+
     private static PlanOperator Node(PlanOperator? parent = null, bool warning = false)
     {
         var op = new PlanOperator

@@ -61,13 +61,14 @@ public class SourceNavigationTests
         var plan = await ShowPlanParser.ParseTextAsync($"""
             <ShowPlanXML><Batch><Statements><StmtSimple StatementText="SELECT t.Code FROM dbo.Items t">
              <QueryPlan><RelOp PhysicalOp="{physical}"><IndexScan><Object Table="[Items]" Alias="[t]"/>
-              <Predicate><ScalarOperator><Identifier><ColumnReference Column="Code"/></Identifier></ScalarOperator></Predicate>
+              <Predicate><ScalarOperator ScalarString="[t].[Code]=(1)"><Identifier><ColumnReference Column="Code"/></Identifier></ScalarOperator></Predicate>
              </IndexScan></RelOp></QueryPlan>
             </StmtSimple></Statements></Batch></ShowPlanXML>
             """);
         var statement = Assert.Single(plan.Statements);
         var link = new SqlNavigation(statement).Locate(Assert.Single(statement.Operators));
         Assert.Equal("dbo.Items", statement.Sql!.Substring(link.Start, link.Length));
+        Assert.Equal("[t].[Code]=(1)", statement.Operators.Single().PredicateText);
         Assert.False(link.HasColumn);
     }
 

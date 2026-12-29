@@ -13,6 +13,8 @@ public sealed class RankedOperator
     public Metric<long>? Cpu { get; init; }
     public Metric<long>? Elapsed { get; init; }
     // Keep display fallbacks separate from the selected scope used for ranking and colour.
+    public bool ShowCpuPlaceholder => Row.MissingCpuTime && DisplayCpu?.Value == null;
+    public bool ShowElapsedPlaceholder => Row.MissingElapsedTime && DisplayElapsed?.Value == null;
     public bool RawCpu => Cpu?.Value == null && Row.Timing.Cpu.ReportedMs.Value >= 0;
     public bool RawElapsed => Elapsed?.Value == null && Row.Timing.Elapsed.ReportedMs.Value >= 0;
     public Metric<long>? DisplayCpu => RawCpu ? Row.Timing.Cpu.ReportedMs : Cpu;

@@ -47,6 +47,9 @@
           <Setter Property="Text" Value="0 ms*"/>
           <Setter Property="Foreground" Value="#57697C"/>
          </DataTrigger>
+         <DataTrigger Binding="{Binding IsLowerBound}" Value="True">
+          <Setter Property="Text" Value="{Binding Value, Converter={StaticResource Duration}, StringFormat=≥ {0}}"/>
+         </DataTrigger>
         </Style.Triggers>
        </Style>
       </TextBlock.Style>
@@ -110,7 +113,7 @@
              Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=180}"
              ToolTip="Match operator, object, index or output column. Use #12 for exact node ID. Ctrl+F to search."/>
    </DockPanel>
-   <ComboBox Grid.Column="1" Width="188" Margin="10,0" Padding="7" ItemsSource="{Binding Filters}"
+   <ComboBox Grid.Column="1" Width="246" ToolTip="CPU filters compare verified self CPU with the statement peak before search. Estimated and unknown self times are excluded." Margin="10,0" Padding="7" ItemsSource="{Binding Filters}"
              SelectedItem="{Binding Filter}" DisplayMemberPath="Name" AutomationProperties.Name="Filter operators"/>
    <CheckBox Grid.Column="2" VerticalAlignment="Center" Content="Ranked only" IsChecked="{Binding AvailableOnly}"
              ToolTip="Hide operators without a value for the selected ranking metric"/>
@@ -139,8 +142,16 @@
               IsChecked="{Binding EstimateInclusiveRows}"
               ToolTip="For serial row plans with no profiling flag, assume counters include input work. E marks estimates. This setting applies until cleared."/>
     <TextBlock DockPanel.Dock="Top" FontSize="12" Foreground="#475F72" Margin="0,0,4,8" TextWrapping="Wrap"
-               Text="Raw times may include inputs. 0 ms* = unrecorded. Fallbacks do not affect rank or colour."/>
+               Text="Raw may include inputs. 0 ms* = unrecorded. ≥ = estimated lower bound."/>
     </StackPanel>
+    <UniformGrid Rows="1" DockPanel.Dock="Top" Margin="0,0,0,6" TextBlock.TextAlignment="Center" TextBlock.FontSize="11"
+                 ToolTip="Share of the highest visible rank value. The larger of CPU and elapsed in the chosen scope determines rank, or subtree cost for estimated plans. Grey means unavailable.">
+     <TextBlock Background="#6DCFBE" Text="0%+"/>
+     <TextBlock Background="#AFDB9D" Text="20%+"/>
+     <TextBlock Background="#FAD971" Text="40%+"/>
+     <TextBlock Background="#FFA95B" Text="60%+"/>
+     <TextBlock Background="#F46B53" Text="80%+"/>
+    </UniformGrid>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
       <TextBlock DockPanel.Dock="Right" Text="{Binding GraphCount}" Foreground="#536B80"/>
@@ -186,9 +197,9 @@
         </DockPanel>
         <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,5,0,0" Visibility="{Binding Row.HasRuntime, Converter={StaticResource VisibleIf}}" VerticalAlignment="Center" TextElement.FontSize="12">
          <TextBlock Text="{Binding CpuLabel}" ToolTip="{Binding Cpu.UnavailableReason}" VerticalAlignment="Center"/>
-         <ContentPresenter Tag="{Binding DataContext.Row.MissingCpuTime, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayCpu}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter Tag="{Binding DataContext.ShowCpuPlaceholder, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayCpu}" ContentTemplate="{StaticResource MetricCell}"/>
          <TextBlock Text="{Binding ElapsedLabel}" ToolTip="{Binding Elapsed.UnavailableReason}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-         <ContentPresenter Tag="{Binding DataContext.Row.MissingElapsedTime, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayElapsed}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter Tag="{Binding DataContext.ShowElapsedPlaceholder, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayElapsed}" ContentTemplate="{StaticResource MetricCell}"/>
         </WrapPanel>
        </Grid>
        </Border>
@@ -200,8 +211,8 @@
    <Grid Grid.Column="2">
     <Grid.RowDefinitions>
      <RowDefinition Height="3*" MinHeight="135"/>
-     <RowDefinition Height="9"/>
-     <RowDefinition Height="2*" MinHeight="125"/>
+     <RowDefinition x:Name="SourceGap" Height="0"/>
+     <RowDefinition x:Name="SourceRow" Height="0"/>
     </Grid.RowDefinitions>
     <DockPanel>
      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,7" VerticalAlignment="Center">
@@ -215,17 +226,20 @@
       </WrapPanel.Resources>
       <ToggleButton x:Name="RankingToggle" Content="Ranking" IsChecked="True" Click="ToggleRanking"
                     ToolTip="Show or hide the ranking panel and minimap" Padding="8,3" Margin="0,0,6,0"/>
+      <ToggleButton x:Name="StatisticsToggle" Content="Operator statistics" Click="ToggleSource" Padding="8,3" Margin="0,0,6,0"/>
+      <ToggleButton x:Name="SqlToggle" Content="SQL statement" Click="ToggleSource" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="PropertiesToggle" Content="Properties" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="FindingsToggle" Content="{Binding Findings.Count, StringFormat=Findings ({0})}"
                     Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <Button x:Name="XmlButton" Content="Plan XML…" Click="OpenXml" ToolTip="Open the full plan in a separate window"/>
       <CheckBox x:Name="FollowSql" Content="Follow SQL" IsChecked="True" VerticalAlignment="Center"
-                ToolTip="Open the SQL tab when clicking a scan, seek or join card" Margin="3,0,9,0"/>
+                ToolTip="Open the SQL panel when clicking a scan, seek or join card" Margin="3,0,9,0"/>
       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
       <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
       <Button Content="Fit" Click="FitPlan" ToolTip="Fit entire plan"/>
       <Button Content="Locate" Click="LocateNode" ToolTip="Centre selected operator at 100%"/>
+      <CheckBox Content="Compact" IsChecked="{Binding Compact}" ToolTip="Pack horizontal branches into shared rows" Margin="6,0" VerticalAlignment="Center"/>
       <CheckBox Content="Vertical" IsChecked="{Binding Vertical}" Margin="6,0,8,0" VerticalAlignment="Center"/>
       <Button Content="{Binding FoldLabel}" Command="{Binding ToggleSubtreeCommand}" ToolTip="Show or hide inputs of the selected operator"/>
       <Button Content="Expand all" Command="{Binding ExpandAllCommand}"/>
@@ -251,11 +265,9 @@
       <local:PlanGraph x:Name="Graph" AutomationProperties.Name="Execution plan"/>
      </Border>
     </DockPanel>
-    <GridSplitter Grid.Row="1" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+    <GridSplitter x:Name="SourceSplitter" Visibility="Collapsed" Grid.Row="1" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
                   ResizeDirection="Rows" Background="Transparent"/>
-    <TabControl Grid.Row="2" x:Name="SourceTabs">
-     <TabItem Header="Operator statistics" Padding="10,4">
-    <DockPanel>
+    <DockPanel Grid.Row="2" x:Name="StatisticsPanel" Visibility="Collapsed">
     <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold" Text="{Binding ResultCount}"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
                Style="{StaticResource RuntimeOnly}" Text="R  Reported    D  Derived    E  Estimated    —  Unavailable    0 ms*  No timing recorded"/>
@@ -302,9 +314,7 @@
      </DataGrid.Columns>
     </DataGrid>
     </DockPanel>
-     </TabItem>
-     <TabItem Header="SQL statement" x:Name="SqlTab" Padding="10,4">
-      <DockPanel>
+    <DockPanel Grid.Row="2" x:Name="SqlPanel" Visibility="Collapsed">
        <WrapPanel DockPanel.Dock="Top" Margin="6,3">
         <Button Content="Load SQL…" Command="{Binding AttachSqlCommand}" CommandParameter="File" Padding="6,2"
                 ToolTip="Attach a matching stored procedure or SQL script for this plan"/>
@@ -319,11 +329,15 @@
         <TextBlock Text="{Binding SqlTarget.Message}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                    ToolTip="{Binding SqlTarget.Message}" FontSize="12"/>
        </DockPanel>
+       <TextBlock DockPanel.Dock="Top" Text="{Binding SqlObjectHint}" Foreground="#26566B"
+                  FontWeight="SemiBold" Margin="6,0,6,3" TextTrimming="CharacterEllipsis">
+        <TextBlock.ToolTip>
+         <ToolTip><TextBlock Text="{Binding SqlObjectHint}" TextWrapping="Wrap" MaxWidth="640"/></ToolTip>
+        </TextBlock.ToolTip>
+       </TextBlock>
        <edit:TextEditor x:Name="SqlEditor" IsReadOnly="True" ShowLineNumbers="True" FontFamily="Consolas"
                         FontSize="14" WordWrap="True" AutomationProperties.Name="Statement SQL"/>
       </DockPanel>
-     </TabItem>
-    </TabControl>
    </Grid>
    <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Visibility="Collapsed"/>
    <Grid Grid.Column="4">
