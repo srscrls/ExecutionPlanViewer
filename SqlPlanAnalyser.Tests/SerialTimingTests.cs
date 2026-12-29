@@ -109,7 +109,11 @@ public class SerialTimingTests
         Assert.Equal(20L, root.Elapsed.SelfMs.Value);
         Assert.Equal(MetricReliability.DirectlyReported, root.Cpu.SelfMs.Reliability);
         Assert.Null(root.Elapsed.SubtreeMs.Value);
-        Assert.NotNull(root.Cpu.SubtreeMs.UnavailableReason);
+        Assert.Equal(14L, root.Cpu.SubtreeMs.Value);
+        Assert.Equal(MetricReliability.Derived, root.Cpu.SubtreeMs.Reliability);
+        var incomplete = (await Run(Leaf.Replace("ActualCPUms='4'", ""), flag: "true"))[0];
+        Assert.Null(incomplete.Cpu.SubtreeMs.Value);
+        Assert.Equal(10L, incomplete.Cpu.SelfMs.Value);
     }
 
     [Theory]

@@ -2,7 +2,6 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:SqlPlanAnalyser.Wpf"
- xmlns:edit="http://icsharpcode.net/sharpdevelop/avalonedit"
  Title="SqlPlanAnalyser" Width="1400" Height="820" MinWidth="950" MinHeight="640"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
  <Window.Resources>
@@ -140,12 +139,12 @@
               AutomationProperties.Name="Ranking metric"/>
     <CheckBox DockPanel.Dock="Top" Content="Estimate inclusive row times" Margin="0,0,0,6"
               IsChecked="{Binding EstimateInclusiveRows}"
-              ToolTip="For serial row plans with no profiling flag, assume counters include input work. E marks estimates. This setting applies until cleared."/>
+              ToolTip="In serial plans without a profiling flag, assume row counters include inputs. Batch CPU is local. E marks estimates. This setting applies until cleared."/>
     <TextBlock DockPanel.Dock="Top" FontSize="12" Foreground="#475F72" Margin="0,0,4,8" TextWrapping="Wrap"
                Text="Raw may include inputs. 0 ms* = unrecorded. ≥ = estimated lower bound."/>
     </StackPanel>
     <UniformGrid Rows="1" DockPanel.Dock="Top" Margin="0,0,0,6" TextBlock.TextAlignment="Center" TextBlock.FontSize="11"
-                 ToolTip="Share of the highest visible rank value. The larger of CPU and elapsed in the chosen scope determines rank, or subtree cost for estimated plans. Grey means unavailable.">
+                 ToolTip="Share of the highest visible rank value. Subtree ranks by CPU. Self and raw use the larger duration. Estimated plans use subtree cost. Grey means unavailable.">
      <TextBlock Background="#6DCFBE" Text="0%+"/>
      <TextBlock Background="#AFDB9D" Text="20%+"/>
      <TextBlock Background="#FAD971" Text="40%+"/>
@@ -227,13 +226,13 @@
       <ToggleButton x:Name="RankingToggle" Content="Ranking" IsChecked="True" Click="ToggleRanking"
                     ToolTip="Show or hide the ranking panel and minimap" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="StatisticsToggle" Content="Operator statistics" Click="ToggleSource" Padding="8,3" Margin="0,0,6,0"/>
-      <ToggleButton x:Name="SqlToggle" Content="SQL statement" Click="ToggleSource" Padding="8,3" Margin="0,0,6,0"/>
+      <Button x:Name="SqlToggle" Content="SQL statement…" Click="OpenSql" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="PropertiesToggle" Content="Properties" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="FindingsToggle" Content="{Binding Findings.Count, StringFormat=Findings ({0})}"
                     Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <Button x:Name="XmlButton" Content="Plan XML…" Click="OpenXml" ToolTip="Open the full plan in a separate window"/>
       <CheckBox x:Name="FollowSql" Content="Follow SQL" IsChecked="True" VerticalAlignment="Center"
-                ToolTip="Open the SQL panel when clicking a scan, seek or join card" Margin="3,0,9,0"/>
+                ToolTip="Open the SQL window when clicking a scan, seek or join card" Margin="3,0,9,0"/>
       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
       <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
@@ -314,30 +313,6 @@
      </DataGrid.Columns>
     </DataGrid>
     </DockPanel>
-    <DockPanel Grid.Row="2" x:Name="SqlPanel" Visibility="Collapsed">
-       <WrapPanel DockPanel.Dock="Top" Margin="6,3">
-        <Button Content="Load SQL…" Command="{Binding AttachSqlCommand}" CommandParameter="File" Padding="6,2"
-                ToolTip="Attach a matching stored procedure or SQL script for this plan"/>
-        <Button Content="Paste SQL" Command="{Binding AttachSqlCommand}" CommandParameter="Paste" Padding="6,2" Margin="4,0"/>
-        <Button Content="Detach" Command="{Binding DetachSqlCommand}" IsEnabled="{Binding HasSource}" Padding="6,2"/>
-        <TextBlock Text="{Binding SqlOrigin}" Margin="8,0" VerticalAlignment="Center" FontSize="12"/>
-       </WrapPanel>
-       <DockPanel DockPanel.Dock="Top" Margin="6,0,6,3">
-        <Button DockPanel.Dock="Right" Content="Column" IsEnabled="{Binding SqlTarget.HasColumn}" Click="ShowColumn"
-                ToolTip="Locate a unique predicate column" Padding="7,2"/>
-        <Button DockPanel.Dock="Right" Content="Locate" Click="ShowSqlTarget" Padding="7,2" Margin="4,0"/>
-        <TextBlock Text="{Binding SqlTarget.Message}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                   ToolTip="{Binding SqlTarget.Message}" FontSize="12"/>
-       </DockPanel>
-       <TextBlock DockPanel.Dock="Top" Text="{Binding SqlObjectHint}" Foreground="#26566B"
-                  FontWeight="SemiBold" Margin="6,0,6,3" TextTrimming="CharacterEllipsis">
-        <TextBlock.ToolTip>
-         <ToolTip><TextBlock Text="{Binding SqlObjectHint}" TextWrapping="Wrap" MaxWidth="640"/></ToolTip>
-        </TextBlock.ToolTip>
-       </TextBlock>
-       <edit:TextEditor x:Name="SqlEditor" IsReadOnly="True" ShowLineNumbers="True" FontFamily="Consolas"
-                        FontSize="14" WordWrap="True" AutomationProperties.Name="Statement SQL"/>
-      </DockPanel>
    </Grid>
    <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Visibility="Collapsed"/>
    <Grid Grid.Column="4">

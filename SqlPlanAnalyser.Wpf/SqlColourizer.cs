@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using SqlPlanAnalyser.Visualisation;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
@@ -7,17 +8,20 @@ namespace SqlPlanAnalyser.Wpf;
 
 internal sealed class SqlColourizer : DocumentColorizingTransformer
 {
-    public IReadOnlyList<SqlPlanAnalyser.Visualisation.SqlRange> Predicates { get; set; } = [];
+    public SqlLink Target { get; set; } = new("");
     public IList<TSqlParserToken> Tokens { get; set; } = [];
 
     protected override void ColorizeLine(DocumentLine line)
     {
-        foreach (var span in Predicates)
+        foreach (var span in Target.Candidates) Highlight(span, Brushes.LightSkyBlue);
+        foreach (var span in Target.Predicates) Highlight(span, Brushes.Khaki);
+
+        void Highlight(SqlRange span, Brush background)
         {
             int start = Math.Max(line.Offset, span.Start);
             int end = Math.Min(line.EndOffset, span.Start + span.Length);
             if (end > start)
-                ChangeLinePart(start, end, element => element.TextRunProperties.SetBackgroundBrush(Brushes.Khaki));
+                ChangeLinePart(start, end, element => element.TextRunProperties.SetBackgroundBrush(background));
         }
         int low = 0, high = Tokens.Count;
         while (low < high)

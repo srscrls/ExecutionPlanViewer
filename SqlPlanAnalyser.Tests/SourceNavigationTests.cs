@@ -48,6 +48,7 @@ public class SourceNavigationTests
         var changed = statement with { Sql = "SELECT * FROM dbo.Items a WHERE a.Code = 1 OR a.Code = 2" };
         var nav = new SqlNavigation(changed);
         Assert.False(nav.Locate(changed.Operators[2]).HasColumn);
+        Assert.Equal(2, nav.Locate(changed.Operators[2]).Candidates.Count);
         Assert.Equal(0, nav.Locate(changed.Operators[0]).Length);
         Assert.Equal(0, nav.Locate(null).Length);
     }

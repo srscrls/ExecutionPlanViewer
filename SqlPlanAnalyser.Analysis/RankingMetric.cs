@@ -14,17 +14,17 @@ public sealed class RankingMetric
     public static IReadOnlyList<RankingMetric> TimeScopes { get; } =
     [
         TimePair("Operator time · self", t => t.SelfMs),
-        TimePair("Aggregated time · subtree", t => t.SubtreeMs),
+        TimePair("Aggregated time · subtree", t => t.SubtreeMs, rankByCpu: true),
         TimePair("Raw counters · reported", t => t.ReportedMs)
     ];
 
-    private static RankingMetric TimePair(string name, Func<TimingBreakdown, Metric<long>> select) =>
+    private static RankingMetric TimePair(string name, Func<TimingBreakdown, Metric<long>> select, bool rankByCpu = false) =>
         new(name, row =>
         {
             var cpu = select(row.Timing.Cpu);
             var elapsed = select(row.Timing.Elapsed);
-            // Use the larger available duration for ordering without adding overlapping measures.
-            var peak = cpu.Value == null || elapsed.Value > cpu.Value ? elapsed : cpu;
+            // Subtree heat compares CPU only. Self and raw compare the larger duration.
+            var peak = !rankByCpu && (cpu.Value == null || elapsed.Value > cpu.Value) ? elapsed : cpu;
             return new(row, peak, peak.Value) { Cpu = cpu, Elapsed = elapsed };
         });
 

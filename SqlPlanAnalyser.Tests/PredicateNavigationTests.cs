@@ -52,15 +52,27 @@ public class PredicateNavigationTests
             link.Predicates.Select(p => sql.Substring(p.Start, p.Length)));
     }
 
+    [Fact]
+    public async Task HighlightsAllMatchingBranchesWithoutChoosingOne()
+    {
+        var sql = Branch + Range + " UNION ALL " + Branch + "i.Id = 1 UNION ALL " + Branch + Range;
+        var result = await Locate(sql);
+        Assert.Equal(0, result.Length);
+        Assert.Equal(2, result.Candidates.Count);
+        Assert.Equal(4, result.Predicates.Count);
+        Assert.Equal(sql.IndexOf("dbo.Items", StringComparison.Ordinal), result.Candidates.First().Start);
+        Assert.Equal(sql.LastIndexOf("dbo.Items", StringComparison.Ordinal), result.Candidates.Last().Start);
+    }
+
     [Theory]
-    [InlineData(Branch + Range + " UNION ALL " + Branch + Range)]
     [InlineData(Branch + "i.Stamp >= @start UNION ALL " + Branch + "i.Stamp < @end")]
     [InlineData(Branch + "i.Stamp >= @start AND EXISTS (" + Branch + "i.Stamp < @end)")]
     [InlineData(Branch + "i.Stamp >= @start AND i.Stamp <= @end UNION ALL " + Branch + "i.Id = 1")]
-    public async Task AmbiguousOrPartialEvidenceLeavesRepeatedAliasesUnselected(string sql)
+    public async Task PartialEvidenceLeavesRepeatedAliasesUnselected(string sql)
     {
         var link = await Locate(sql);
         Assert.Equal(0, link.Length);
+        Assert.Equal(2, link.Candidates.Count);
         Assert.Empty(link.Predicates);
     }
 }

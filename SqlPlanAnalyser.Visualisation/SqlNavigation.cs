@@ -18,6 +18,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
     private readonly List<ColumnReferenceExpression> columns = [];
     private readonly HashSet<string> ctes = new(Names);
     private readonly Dictionary<PlanOperator, NamedTableReference?> matches = [];
+    private readonly Dictionary<PlanOperator, SqlRange[]> alternatives = [];
     private readonly bool valid;
     public IList<TSqlParserToken> Tokens { get; }
 
@@ -128,16 +129,18 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         {
             // Require the entire set in one scope. Never combine evidence across repeated aliases.
             var matching = candidates.Where(t => tableComparisons.TryGetValue(t, out var list) &&
-                op.ParameterComparisons.All(expected => list.Any(c => Matches(c, expected)))).Take(2).ToArray();
-            if (matching.Length == 1)
+                op.ParameterComparisons.All(expected => list.Any(c => Matches(c, expected)))).ToArray();
+            if (matching.Length > 0)
             {
-                var expressions = tableComparisons[matching[0]]
-                    .Where(c => op.ParameterComparisons.Any(expected => Matches(c, expected))).ToArray();
-                if (expressions.Length == op.ParameterComparisons.Count)
-                    highlights[op] = expressions.Select(c => new SqlRange(c.StartOffset, c.FragmentLength)).ToArray();
-                return matching[0];
+                candidates = matching;
+                highlights[op] = matching.SelectMany(t => tableComparisons[t])
+                    .Where(c => op.ParameterComparisons.Any(expected => Matches(c, expected)))
+                    .Select(c => new SqlRange(c.StartOffset, c.FragmentLength)).ToArray();
             }
         }
+        if (candidates.Length > 1)
+            alternatives[op] = candidates.Select(t => new SqlRange(t.SchemaObject.StartOffset,
+                t.SchemaObject.FragmentLength)).ToArray();
         return candidates.Length == 1 ? candidates[0] : null;
     }
 
@@ -155,6 +158,10 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         if (!valid) return new("SQL is incomplete or unsupported. Inspect the operator in Plan XML.");
         if (IsJoin(op)) return LocateJoin(op);
         if (!IsAccess(op)) return new("SQL links are available for scans, seeks and joins.");
+        if (alternatives.TryGetValue(op, out var options))
+            return new($"{options.Length} possible table references · blue highlights") {
+                Candidates = options, Predicates = highlights.GetValueOrDefault(op) ?? []
+            };
         if (matches.GetValueOrDefault(op) is not { } table)
             return new("No unique table reference matches this operator.");
         var name = table.SchemaObject;
@@ -165,8 +172,13 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         var candidates = columns.Where(c => c.MultiPartIdentifier?.Identifiers is { Count: > 0 } ids &&
             Names.Equals(ids[^1].Value, Unquote(op.PredicateColumns[0])) &&
             predicates.Any(predicate => Inside(c, predicate)) &&
-            (Names.Equals(Qualifier(c), Qualifier(table)) || (ids.Count == 1 && tables.Count == 1)))
-            .Take(2).ToArray();
+            (Names.Equals(Qualifier(c), Qualifier(table)) || (ids.Count == 1 && tables.Count == 1))).ToArray();
+        if (candidates.Length > 1)
+            return target with
+            {
+                Message = $"{op.Table} · {candidates.Length} possible column references in blue",
+                Candidates = candidates.Select(c => new SqlRange(c.StartOffset, c.FragmentLength)).ToArray()
+            };
         return candidates.Length == 1
             ? target with { ColumnStart = candidates[0].StartOffset, ColumnLength = candidates[0].FragmentLength }
             : target;
@@ -192,16 +204,18 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         var right = InputNames(op.Children[1]);
         SqlLink missing = new("No unique explicit ON condition matches both inputs.");
         if (left.Count == 0 || right.Count == 0 || left.Overlaps(right)) return missing;
-        SqlLink? result = null;
+        var conditions = new List<SqlRange>();
         foreach (var join in joins)
         {
             var condition = join.SearchCondition;
             var references = joinReferences[join];
             if (references.Any(q => q == null || !(left.Contains(q) || right.Contains(q))) ||
                 !references.Any(q => left.Contains(q!)) || !references.Any(q => right.Contains(q!))) continue;
-            if (result != null) return missing;
-            result = new("Likely ON condition · matched both input aliases", condition.StartOffset, condition.FragmentLength);
+            conditions.Add(new(condition.StartOffset, condition.FragmentLength));
         }
-        return result ?? missing;
+        if (conditions.Count == 0) return missing;
+        if (conditions.Count == 1)
+            return new("Likely ON condition · matched both input aliases", conditions[0].Start, conditions[0].Length);
+        return new($"{conditions.Count} possible ON conditions · blue highlights") { Candidates = conditions };
     }
 }

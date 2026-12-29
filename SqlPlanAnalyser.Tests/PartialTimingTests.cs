@@ -42,6 +42,43 @@ public class PartialTimingTests
         Assert.Empty(high.Apply([], ""));
     }
 
+    [Fact]
+    public async Task MixedPlanRanksRepeatedRowSubtreesWithoutAddingNestedMeasurements()
+    {
+        var sort = Node(6, "Sort", 12, 13, Node(7, "Index Scan", 5, 6, calls: 25), 25);
+        var merge = Node(4, "Merge Join", 19, 20, Node(5, "Table Scan", 4, 9, calls: 25) + sort, 25);
+        var hash = Node(3, "Hash Match", 36, 37, merge + Node(8, "Index Seek", 2, 3, calls: 25), 25);
+        var scalar = Node(2, "Compute Scalar", null, 0, hash);
+        var aggregate = Node(1, "Stream Aggregate", 38, 39, scalar, 25);
+        var batch = Node(9, "Index Scan", 3, 90).Replace("Row", "Batch");
+        var tree = Node(0, "Nested Loops", 42, 130, aggregate + batch);
+        var rows = await Analyse(tree);
+        var ranked = RankingMetric.TimeScopes[1].Rank(rows);
+        Assert.Equal(new int?[] { 0, 1, 2, 3, 4, 6, 7, 5, 9, 8 }, ranked.Select(r => r.Row.Operator.NodeId));
+        Assert.Equal(36, ranked[3].Cpu!.Value);
+        Assert.Equal(36d / 42, ranked[3].RelativeValue);
+        Assert.True(ranked[2].Cpu!.IsLowerBound);
+        Assert.Equal(37, ranked[2].Elapsed!.Value);
+        Assert.False(ranked[2].ShowCpuPlaceholder);
+        Assert.Null(rows[3].Timing.Cpu.SelfMs.Value);
+        Assert.Null((await Analyse(tree, estimate: false))[3].Timing.Cpu.SubtreeMs.Value);
+    }
+
+    [Fact]
+    public async Task BatchAddsEstimatedRowSubtreeOnceAndPreservesItsReliability()
+    {
+        var row = Node(1, "Filter", 50, 52, Node(2, "Table Scan", 45, 49));
+        string BatchParent(string input) => Node(0, "Sort", 7, 8, "INPUT")
+            .Replace("Row", "Batch").Replace("INPUT", input);
+        var parent = (await Analyse(BatchParent(row)))[0].Timing;
+        Assert.Equal(57, parent.Cpu.SubtreeMs.Value);
+        Assert.Equal(MetricReliability.Estimated, parent.Cpu.SubtreeMs.Reliability);
+        Assert.Equal(7, parent.Cpu.SelfMs.Value);
+        Assert.Null(parent.Elapsed.SubtreeMs.Value);
+        var gap = Node(3, "Compute Scalar", null, 0, row);
+        Assert.Null((await Analyse(BatchParent(gap)))[0].Timing.Cpu.SubtreeMs.Value);
+    }
+
     private static string Node(int id, string name, long? cpu, long elapsed, string children = "", int calls = 1)
     {
         var record = cpu == null ? "" : $"""

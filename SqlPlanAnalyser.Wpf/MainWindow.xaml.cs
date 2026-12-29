@@ -5,7 +5,6 @@ using System.Windows.Threading;
 using SqlPlanAnalyser.Analysis;
 using SqlPlanAnalyser.Core;
 using SqlPlanAnalyser.Visualisation;
-using ICSharpCode.AvalonEdit;
 
 namespace SqlPlanAnalyser.Wpf;
 
@@ -15,14 +14,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureColumns(model);
-        var colouring = new SqlColourizer();
-        SqlEditor.TextArea.TextView.LineTransformers.Add(colouring);
         void FollowCard(PlanOperator op)
         {
             model.SelectNode(op);
             if (FollowSql.IsChecked == true && SqlNavigation.Supports(op))
-                ShowSource(true);
-            RevealSource();
+                ShowSql();
         }
         Graph.NodeClicked += FollowCard;
         RankList.PreviewMouseLeftButtonUp += (_, args) =>
@@ -57,7 +53,6 @@ public partial class MainWindow : Window
             e.Handled = true;
         };
 
-        // AvalonEdit's Text property is not a dependency property.
         model.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(model.Layout))
@@ -73,19 +68,6 @@ public partial class MainWindow : Window
                 Graph.Select(model.SelectedRow?.Operator);
                 Minimap.Select(model.SelectedRow?.Operator);
             }
-            if (args.PropertyName == nameof(model.SqlText)) SqlEditor.Text = model.SqlText;
-            if (args.PropertyName == nameof(model.Navigation))
-            {
-                colouring.Tokens = model.Navigation?.Tokens ?? [];
-                SqlEditor.TextArea.TextView.Redraw();
-            }
-            if (args.PropertyName == nameof(model.SqlTarget))
-            {
-                colouring.Predicates = model.SqlTarget.Predicates;
-                SqlEditor.TextArea.TextView.Redraw();
-            }
-            if (args.PropertyName is nameof(model.SqlTarget) or nameof(model.SelectedRow) or nameof(model.Statement))
-                RevealSource();
             if (args.PropertyName == nameof(model.SelectedRank))
                 Dispatcher.InvokeAsync(() =>
                 {
@@ -96,13 +78,23 @@ public partial class MainWindow : Window
         DataContext = model;
     }
 
-    private void RevealSource()
+    private SqlWindow? sqlWindow;
+
+    private void OpenSql(object sender, RoutedEventArgs e) => ShowSql();
+
+    private void ShowSql()
     {
-        if (DataContext is not MainViewModel model) return;
-        if (SqlPanel.Visibility == Visibility.Visible)
+        if (sqlWindow == null)
         {
-            var link = model.SqlTarget;
-            SelectText(SqlEditor, link.Start, link.Length);
+            sqlWindow = new SqlWindow((MainViewModel)DataContext) { Owner = this };
+            sqlWindow.Closed += (_, _) => sqlWindow = null;
+            sqlWindow.Show();
+        }
+        else
+        {
+            if (sqlWindow.WindowState == WindowState.Minimized) sqlWindow.WindowState = WindowState.Normal;
+            sqlWindow.Activate();
+            sqlWindow.RevealSource();
         }
     }
 
@@ -139,23 +131,6 @@ public partial class MainWindow : Window
         InspectorColumn.Width = properties || findings ? inspectorWidth : new GridLength(0);
     }
 
-    private static void SelectText(TextEditor editor, int start, int length)
-    {
-        if (start < 0 || length < 0 || start + length > editor.Document.TextLength) return;
-        editor.Select(start, length);
-        if (length == 0) return;
-        var location = editor.Document.GetLocation(start);
-        editor.ScrollTo(location.Line, location.Column);
-    }
-
-    private void ShowSqlTarget(object sender, RoutedEventArgs e) => RevealSource();
-
-    private void ShowColumn(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainViewModel { SqlTarget: { HasColumn: true } link })
-            SelectText(SqlEditor, link.ColumnStart, link.ColumnLength);
-    }
-
     private GridLength rankingWidth;
 
     private void ToggleRanking(object sender, RoutedEventArgs e)
@@ -176,22 +151,12 @@ public partial class MainWindow : Window
 
     private void ToggleSource(object sender, RoutedEventArgs e)
     {
-        bool sql = sender == SqlToggle;
-        ShowSource((sql ? SqlToggle : StatisticsToggle).IsChecked == true ? sql : null);
-    }
-
-    private void ShowSource(bool? sql)
-    {
+        bool show = StatisticsToggle.IsChecked == true;
         if (SourceRow.Height.Value > 0) sourceHeight = SourceRow.Height;
-        SqlToggle.IsChecked = sql == true;
-        StatisticsToggle.IsChecked = sql == false;
-        SqlPanel.Visibility = sql == true ? Visibility.Visible : Visibility.Collapsed;
-        StatisticsPanel.Visibility = sql == false ? Visibility.Visible : Visibility.Collapsed;
-        SourceSplitter.Visibility = sql.HasValue ? Visibility.Visible : Visibility.Collapsed;
-        SourceGap.Height = new GridLength(sql.HasValue ? 9 : 0);
-        SourceRow.MinHeight = sql.HasValue ? 125 : 0;
-        SourceRow.Height = sql.HasValue ? sourceHeight : new GridLength(0);
-        if (sql == true) Dispatcher.InvokeAsync(RevealSource, DispatcherPriority.Loaded);
+        StatisticsPanel.Visibility = SourceSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        SourceGap.Height = new GridLength(show ? 9 : 0);
+        SourceRow.MinHeight = show ? 125 : 0;
+        SourceRow.Height = show ? sourceHeight : new GridLength(0);
     }
 
     private void ShowTimings(object sender, RoutedEventArgs e)
@@ -201,7 +166,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
         {
             model.Statement = dialog.SelectedStatement;
-            ShowSource(true);
+            ShowSql();
         }
     }
 

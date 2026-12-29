@@ -37,7 +37,8 @@ public static class TimingAnalyser
         // Never infer scope from version, matching durations or a partial set of workers.
         bool estimate = estimateInclusiveRows && rejection == null && !parallel &&
             query is { ExclusiveProfileTimeActive: null, InvalidProfileFlag: false } &&
-            nodes.All(n => n.Counters.Count == 0 || n.Counters[0].ExecutionMode == "Row");
+            nodes.Any(n => n.Counters.FirstOrDefault()?.ExecutionMode == "Row") &&
+            nodes.All(n => n.Counters.Count == 0 || n.Counters[0].ExecutionMode is "Row" or "Batch");
         var workers = new Dictionary<PlanOperator, Dictionary<int, TimingBreakdown>>();
         // ShowPlan stores parents before their inputs. Process children first without recursive calls.
         foreach (var op in nodes.Reverse())
@@ -132,9 +133,9 @@ public static class TimingAnalyser
             return new(raw, missing, missing);
         }
 
-        if (estimate && rejection != null)
+        if (estimate && rejection != null && (mode == "Row" || op.Counters.Count == 0))
         {
-            // Only the opt-in serial row path reaches here. Keep the original self rejection.
+            // Preserve the self-time rejection even when the aggregate has useful evidence.
             if (op.Physical == "Compute Scalar" && op.Counters.Count == 0 && op.Children.Count == 1 &&
                 inputFor(op.Children[0])?.SubtreeMs.Value is long input)
             {
@@ -166,17 +167,25 @@ public static class TimingAnalyser
         {
             var basis = mode == "Batch" ? "batch-mode local counter" : "ExclusiveProfileTimeActive=true";
             var self = Milliseconds.Reported(value.Value, $"{source}, {basis}");
-            if (cpu && mode == "Batch" && SupportedInputs(op))
+            if (cpu && (mode == "Batch" || query.DegreeOfParallelism <= 1) &&
+                (SupportedInputs(op) || (mode == "Row" && SerialInputs(op))))
             {
                 long sum = value.Value;
+                bool estimatedInput = false;
                 foreach (var child in op.Children)
                 {
-                    if (RepeatedSerialInput(child) || inputFor(child)?.SubtreeMs.Value is not long duration || duration > long.MaxValue - sum)
+                    var input = inputFor(child)?.SubtreeMs;
+                    if (RepeatedSerialInput(child) || input?.Value is not long duration || input.IsLowerBound ||
+                        duration > long.MaxValue - sum)
                         return new(raw, self, Milliseconds.Unavailable(source,
                             $"Child {child.NodeId} has incomplete CPU coverage or the sum exceeds Int64."));
+                    estimatedInput |= input.Reliability == MetricReliability.Estimated;
                     sum += duration;
                 }
-                return new(raw, self, Milliseconds.Derived(sum, $"{self.Provenance} plus complete direct input CPU subtrees"));
+                var formulaSource = $"{self.Provenance} plus complete direct input CPU subtrees";
+                return new(raw, self, estimatedInput
+                    ? Milliseconds.Estimated(sum, $"{formulaSource}, including assumed inclusive row CPU")
+                    : Milliseconds.Derived(sum, formulaSource));
             }
             return new(raw, self, Milliseconds.Unavailable(source,
                 "Exclusive intervals do not establish full subtree coverage."));
@@ -203,6 +212,8 @@ public static class TimingAnalyser
         var inputs = new List<string>();
         foreach (var child in op.Children)
         {
+            if (estimate && child.Counters.FirstOrDefault()?.ExecutionMode == "Batch")
+                return NoSelf($"Child {child.NodeId} crosses a mode boundary. Estimated row self time is withheld.");
             if (inputFor(child)?.SubtreeMs.IsLowerBound == true)
                 return NoSelf($"Child {child.NodeId} has only a lower bound. Its unmeasured work cannot be separated.");
             if (RepeatedSerialInput(child))
