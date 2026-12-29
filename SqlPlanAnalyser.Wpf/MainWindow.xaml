@@ -206,6 +206,8 @@
     <TextBlock DockPanel.Dock="Top" FontSize="12" Foreground="#475F72" Margin="0,0,4,8" TextWrapping="Wrap"
                Text="Raw may include inputs. 0 ms* = unrecorded. ≥ = estimated lower bound."/>
     </StackPanel>
+    <CheckBox x:Name="NodeOrder" DockPanel.Dock="Top" Content="Order by node ID" IsChecked="{Binding OrderByNodeId}"
+              Margin="0,0,0,6" ToolTip="Sort ascending by node ID. Rank numbers and colours still reflect the selected metric."/>
     <UniformGrid Rows="1" DockPanel.Dock="Top" Margin="0,0,0,6" TextBlock.TextAlignment="Center" TextBlock.FontSize="11"
                  ToolTip="Share of the highest visible rank value. Subtree ranks by CPU. Self and raw use the larger duration. Estimated plans use subtree cost. Grey means unavailable.">
      <TextBlock Background="#6DCFBE" Text="0%+"/>
@@ -297,14 +299,13 @@
       <ToggleButton x:Name="PropertiesToggle" Content="Properties" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="FindingsToggle" Content="{Binding Findings.Count, StringFormat=Findings ({0})}"
                     Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
-      <Button x:Name="XmlButton" Content="Plan XML…" Click="OpenXml" ToolTip="Open the full plan in a separate window"/>
+      <ToggleButton x:Name="StatementToggle" Content="Statement" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"
+                    ToolTip="Inspect the selected statement, captured SQL and waits"/>
       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
       <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
       <Button Content="Fit" Click="FitPlan" ToolTip="Fit entire plan"/>
       <Button Content="Locate" Click="LocateNode" ToolTip="Centre selected operator at 100%"/>
-      <CheckBox Content="Compact" IsChecked="{Binding Compact}" ToolTip="Pack horizontal branches into shared rows" Margin="6,0" VerticalAlignment="Center"/>
-      <CheckBox Content="Vertical" IsChecked="{Binding Vertical}" Margin="6,0,8,0" VerticalAlignment="Center"/>
       <Button Content="{Binding FoldLabel}" Command="{Binding ToggleSubtreeCommand}" ToolTip="Show or hide inputs of the selected operator"/>
       <Button Content="Expand all" Command="{Binding ExpandAllCommand}"/>
       <CheckBox Content="Auto-collapse" Margin="5,0,9,0" VerticalAlignment="Center" IsChecked="{Binding AutoCollapse}"
@@ -381,6 +382,56 @@
    </Grid>
    <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Visibility="Collapsed"/>
    <Grid Grid.Column="4">
+    <ScrollViewer x:Name="StatementPanel" Visibility="Collapsed" Background="White"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="0,8">
+      <TextBlock Text="{Binding Statement.Number, StringFormat=Statement {0}}" Margin="12,0,0,8" FontWeight="SemiBold" FontSize="16"/>
+      <Expander Header="Captured SQL" Style="{StaticResource PropertySection}" IsExpanded="True">
+       <TextBox Text="{Binding Statement.Sql, Mode=OneWay, TargetNullValue=No captured SQL}" FontFamily="Consolas"
+                IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" MaxHeight="165" Padding="5"
+                VerticalScrollBarVisibility="Auto"/>
+      </Expander>
+      <Expander Header="Wait statistics" Style="{StaticResource PropertySection}" IsExpanded="True">
+       <Grid Margin="0,6,0,0">
+        <DataGrid x:Name="WaitGrid" ItemsSource="{Binding Waits}" MaxHeight="200" AutoGenerateColumns="False"
+                  IsReadOnly="True" HeadersVisibility="Column" CanUserSortColumns="True" GridLinesVisibility="Horizontal"
+                  AlternatingRowBackground="#F6F9FC">
+         <DataGrid.Style>
+          <Style TargetType="DataGrid">
+           <Style.Triggers>
+            <Trigger Property="HasItems" Value="False">
+             <Setter Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+           </Style.Triggers>
+          </Style>
+         </DataGrid.Style>
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="Wait type" Binding="{Binding Wait.Type, TargetNullValue=—}" MinWidth="110" Width="SizeToCells"/>
+          <DataGridTextColumn Header="Time" SortMemberPath="Wait.TimeMs" Binding="{Binding Wait.TimeMs, Converter={StaticResource Duration}}"/>
+          <DataGridTextColumn Header="Count" Binding="{Binding Wait.Count, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+          <DataGridTextColumn Header="Query" Binding="{Binding QueryNumber}"/>
+         </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="No wait statistics reported." Margin="4" FontSize="12">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock">
+           <Setter Property="Visibility" Value="Collapsed"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding HasItems, ElementName=WaitGrid}" Value="False">
+             <Setter Property="Visibility" Value="Visible"/>
+            </DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
+       </Grid>
+      </Expander>
+      <Expander Header="Statement details" Style="{StaticResource PropertySection}" IsExpanded="True">
+       <TextBox Text="{Binding StatementSummary, Mode=OneWay}" TextWrapping="Wrap" BorderThickness="0"
+                Padding="5" IsReadOnly="True" Background="Transparent"/>
+      </Expander>
+     </StackPanel>
+    </ScrollViewer>
     <DockPanel x:Name="PropertiesPanel" Visibility="Collapsed" Background="White">
      <Button x:Name="OperatorXmlButton" DockPanel.Dock="Bottom" Content="View operator XML…" Click="OpenOperatorXml" Margin="8" Padding="8,5">
       <Button.Style>

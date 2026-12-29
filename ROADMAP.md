@@ -18,7 +18,7 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit, detail levels, interactive minimap, manual and automatic subtree collapse and optional row-weighted connectors. [Performance profiling](PERFORMANCE.md) covers saved plans and a synthetic stress case. Evaluate an optional compact layout using the [placement simulation](PERFORMANCE.md#horizontal-layout-feasibility). Next, measure allocation costs during analysis and dispatcher time during grid refresh.
 
-The Properties panel compares timing calculations, lists worker counters and shows operator-specific sections. Statement timings compares statements across all batches and includes waits, timing coverage and captured SQL. Separate SQL, operator XML and full plan XML windows follow selection. Scans, seeks and explicit joins have conservative SQL links. Validate additional query shapes before extending navigation to more operators.
+The Properties panel compares timing calculations, lists worker counters and shows operator-specific sections. Statement timings compares statements across all batches. The main Statement panel shows waits, timing coverage and captured SQL. Separate SQL and operator XML windows follow selection. Scans, seeks and explicit joins have conservative SQL links. Validate additional query shapes before extending navigation to more operators.
 
 ## 5. Diagnostics
 

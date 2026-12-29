@@ -145,11 +145,27 @@ public static class TimingAnalyser
                 return Reject(rejection) with { SubtreeMs = bound };
             }
             if (op.Counters.Count == 1 && op.Counters[0].Executions > 1 && value is >= 0)
-                return Reject(rejection) with
+            {
+                var counter = op.Counters[0];
+                var total = Milliseconds.Estimated(value.Value,
+                    $"{source}, assumed inclusive row total across {counter.Executions} calls.");
+                // Only compare completed, one-to-one Top and scan calls in the opt-in serial row path.
+                if (op.Physical == "Top" && op.Children.Count == 1 && counter.EndOfScans == counter.Executions)
                 {
-                    SubtreeMs = Milliseconds.Estimated(value.Value,
-                        $"{source}, assumed inclusive row total across {op.Counters[0].Executions} calls.")
-                };
+                    var child = op.Children[0];
+                    if (child.Physical is ("Table Scan" or "Index Scan" or "Clustered Index Scan") &&
+                        child.Children.Count == 0 && child.Counters is [{ ExecutionMode: "Row" } scan] &&
+                        scan.Executions == counter.Executions && scan.EndOfScans == scan.Executions &&
+                        inputFor(child)?.SubtreeMs.Value is long duration && duration <= value.Value)
+                    {
+                        var residual = Milliseconds.Estimated(value.Value - duration,
+                            $"{source} ({value} ms) minus scan {child.NodeId} ({duration} ms), assuming inclusive " +
+                            $"row timing across {counter.Executions} matching completed calls. Millisecond precision limits this estimate.");
+                        return new(raw, residual, total);
+                    }
+                }
+                return Reject(rejection) with { SubtreeMs = total };
+            }
         }
         if (rejection != null) return Reject(rejection);
         if (query == null) return Reject("No enclosing QueryPlan.");

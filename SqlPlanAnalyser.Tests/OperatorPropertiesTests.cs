@@ -38,6 +38,12 @@ public class OperatorPropertiesTests
         Assert.DoesNotContain(local.Descendants(), e => e.Name.LocalName == "RelOp");
         Assert.Contains("retained", local.Value);
         Assert.Contains("OrderByColumn", original);
+        var subtree = root.ReadSubtreeXml!(default).ReplaceLineEndings("\n");
+        Assert.Contains("\n    NodeId=\"1\"", subtree);
+        Assert.Contains("OrderByColumn", subtree);
+        Assert.Throws<OperationCanceledException>(() => root.ReadSubtreeXml(new CancellationToken(true)));
+        Assert.Contains("\n        <HashKeysBuild", root.ReadLocalXml(default).ReplaceLineEndings("\n"));
+        Assert.Contains("\n        <HashKeysBuild", subtree);
         Assert.Equal(original, root.ReadXml());
         Assert.Throws<OperationCanceledException>(() => root.ReadLocalXml(new CancellationToken(true)));
         var parent = new OperatorProperties(root);

@@ -28,7 +28,9 @@ public partial class OperatorXmlViewModel : ObservableObject
         Status = "Formatting operator XML…";
         try
         {
-            var text = await Task.Run(() => include ? op.ReadXml() : op.ReadLocalXml?.Invoke(token), token);
+            var text = await Task.Run(() => include
+                ? op.ReadSubtreeXml?.Invoke(token) ?? op.ReadXml()
+                : op.ReadLocalXml?.Invoke(token), token);
             if (token.IsCancellationRequested || op != Selection || include != IncludeChildren) return;
             Xml = text ?? "";
             Status = text == null ? "Operator-only XML unavailable." :

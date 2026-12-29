@@ -225,7 +225,11 @@ public static class ShowPlanParser
                 .Select(e => new ThreadCounters(Int(e, "Thread"), Long(e, "ActualRows"),
                     Long(e, "ActualRowsRead"), Long(e, "ActualExecutions"), Long(e, "ActualCPUms"),
                     Long(e, "ActualElapsedms"), Long(e, "ActualLogicalReads"), Long(e, "ActualPhysicalReads"),
-                    Attr(e, "ActualExecutionMode"), Attributes(e)) { ReadAheads = Long(e, "ActualReadAheads") }).ToArray(),
+                    Attr(e, "ActualExecutionMode"), Attributes(e))
+                    {
+                        ReadAheads = Long(e, "ActualReadAheads"),
+                        EndOfScans = Long(e, "ActualEndOfScans")
+                    }).ToArray(),
             OutputReferences = Child(node, "OutputList")?.Elements()
                 .Where(e => e.Name.LocalName == "ColumnReference" && Attr(e, "Column") != null)
                 .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
@@ -235,34 +239,51 @@ public static class ShowPlanParser
             PredicateDetails = predicates.SelectMany(ReadPredicateDetails).ToArray(),
             Warnings = warnings.Select(e => e.ToString()).ToArray(),
             WarningDetails = warnings.SelectMany(ReadWarningDetails).ToArray(),
-            ReadLocalXml = token => LocalXml(node, token),
+            ReadLocalXml = token => FormatOperator(node, false, token),
+            ReadSubtreeXml = token => FormatOperator(node, true, token),
             ReadXml = () => node.ToString()
         };
     }
 
-    // Copy only this RelOp's own XML, without cloning or modifying its input trees.
-    private static string LocalXml(XElement node, CancellationToken token)
+    // Strip source indentation on the display copy only. Skip input trees unless requested.
+    private static string FormatOperator(XElement node, bool includeChildren, CancellationToken token)
     {
         var root = new XElement(node.Name, node.Attributes());
-        var pending = new Stack<(XElement Source, XElement Target)>();
-        pending.Push((node, root));
+        var space = XNamespace.Xml + "space";
+        var preserve = node.AncestorsAndSelf().Attributes(space).FirstOrDefault()?.Value == "preserve";
+        var pending = new Stack<(XElement Source, XElement Target, bool Preserve)>();
+        pending.Push((node, root, preserve));
         while (pending.TryPop(out var pair))
         {
             token.ThrowIfCancellationRequested();
+            bool elementOnly = !pair.Preserve && pair.Source.HasElements &&
+                !pair.Source.Nodes().OfType<XText>().Any(t => t is XCData || !string.IsNullOrWhiteSpace(t.Value));
             foreach (var child in pair.Source.Nodes())
             {
                 if (child is not XElement element)
                 {
-                    pair.Target.Add(child);
+                    if (!elementOnly || child is not XText) pair.Target.Add(child);
                     continue;
                 }
-                if (element.Name.LocalName is "RelOp" or "QueryPlan" || IsStatement(element)) continue;
+                if (!includeChildren && (element.Name.LocalName is "RelOp" or "QueryPlan" || IsStatement(element))) continue;
                 var copy = new XElement(element.Name, element.Attributes());
                 pair.Target.Add(copy);
-                pending.Push((element, copy));
+                var keepWhitespace = element.Attribute(space) is { } attr ? attr.Value == "preserve" : pair.Preserve;
+                pending.Push((element, copy, keepWhitespace));
             }
         }
-        return root.ToString();
+
+        var text = new System.Text.StringBuilder();
+        using (var writer = XmlWriter.Create(text, new XmlWriterSettings
+        {
+            OmitXmlDeclaration = true,
+            Indent = true,
+            IndentChars = "    ",
+            NewLineOnAttributes = true,
+            NewLineHandling = NewLineHandling.Entitize
+        }))
+            root.WriteTo(writer);
+        return text.ToString();
     }
 
     private static string? ColumnName(XElement? column)

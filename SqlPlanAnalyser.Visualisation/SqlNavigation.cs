@@ -170,7 +170,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
     public SqlLink Locate(PlanOperator? op)
     {
         if (op == null) return new("Select a scan, seek or join to locate it in the SQL.");
-        if (!valid) return new("SQL is incomplete or unsupported. Inspect the operator in Plan XML.");
+        if (!valid) return new("SQL is incomplete or unsupported. Use View operator XML in Properties.");
         if (IsJoin(op)) return LocateOutputs(op, LocateJoin(op));
         if (!IsAccess(op)) return new("SQL links are available for scans, seeks and joins.");
         if (alternatives.TryGetValue(op, out var options))

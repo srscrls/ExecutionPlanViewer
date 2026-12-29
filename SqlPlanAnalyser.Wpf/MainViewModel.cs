@@ -15,9 +15,12 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
     [ObservableProperty] private PlanLayout? layout;
-    [ObservableProperty] private bool vertical;
-    [ObservableProperty] private bool compact = true;
-    partial void OnCompactChanged(bool value) => Relayout();
+    [ObservableProperty] private bool orderByNodeId;
+    partial void OnOrderByNodeIdChanged(bool value) => RefreshOperators();
+    public string StatementSummary => StatementDetails.Describe(Statement, AllRows);
+    public IReadOnlyList<StatementWait> Waits => Statement == null ? [] :
+        StatementWait.All([Statement]).OrderByDescending(w => w.Wait.TimeMs).ToArray();
+    partial void OnAllRowsChanged(IReadOnlyList<OperatorAnalysis> value) => OnPropertyChanged(nameof(StatementSummary));
     private readonly SubtreeFolding folding = new();
     [ObservableProperty] private bool autoCollapse;
     [ObservableProperty] private IReadOnlyList<OperatorAnalysis> allRows = [];
@@ -51,9 +54,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     [ObservableProperty] private string timingNotes = "";
     [ObservableProperty] private IReadOnlyList<PlanDetail> resources = [];
     private ExecutionPlan? plan;
-    [ObservableProperty] private bool showPlanXml;
-    [ObservableProperty] private PlanXml? fullXml;
-    [ObservableProperty] private string xmlStatus = "Open a plan to view its XML.";
     [ObservableProperty] private SqlNavigation? navigation;
     [ObservableProperty] private SqlLink sqlTarget = new("Open a plan to view SQL.");
     [ObservableProperty] private string sqlText = "";
@@ -95,35 +95,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         procedure = null;
         HasSource = false;
         IndexSqlCommand.Execute(Statement);
-    }
-
-    partial void OnShowPlanXmlChanged(bool value)
-    {
-        if (value && FullXml == null) LoadPlanXmlCommand.Execute(null);
-        if (!value) LoadPlanXmlCommand.Cancel();
-    }
-
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task LoadPlanXmlAsync(CancellationToken token)
-    {
-        var current = plan;
-        if (current?.ReadXml == null) return;
-        XmlStatus = "Formatting execution plan…";
-        try
-        {
-            var xml = await Task.Run(() => current.ReadXml(token), token);
-            if (token.IsCancellationRequested || !ReferenceEquals(current, plan)) return;
-            FullXml = xml;
-            XmlStatus = "Full plan · formatted XML";
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            // A different plan was opened.
-        }
-        catch (Exception ex) when (ex is XmlException or InvalidDataException)
-        {
-            if (ReferenceEquals(current, plan)) XmlStatus = ex.Message;
-        }
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -176,13 +147,10 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             token.ThrowIfCancellationRequested();
             var coverage = await Task.Run(() => new PlanCoverage(plan.Statements), token);
             token.ThrowIfCancellationRequested();
-            LoadPlanXmlCommand.Cancel();
             AttachSqlCommand.Cancel();
             procedure = null;
             HasSource = false;
             this.plan = plan;
-            FullXml = null;
-            if (ShowPlanXml) LoadPlanXmlCommand.Execute(null);
             Statements = plan.Statements;
             Statement = Statements[0];
             Status = $"{Path.GetFileName(path)}   ·   {Statements.Count} statements   ·   {coverage.Label}   ·   Build {plan.Build ?? "unknown"}";
@@ -204,6 +172,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         IndexSqlCommand.Execute(value);
         folding.Clear();
         AllRows = [];
+        OnPropertyChanged(nameof(Waits));
+        OnPropertyChanged(nameof(StatementSummary));
         var coverage = value == null ? null : new PlanCoverage([value]);
         EstimatedOnly = coverage?.EstimatedOnly == true;
         CoverageLabel = coverage?.Label ?? "";
@@ -216,7 +186,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         AnalyseCommand.Execute(value);
     }
 
-    partial void OnVerticalChanged(bool value) => LayoutCommand.Execute(Statement);
     partial void OnLayoutChanged(PlanLayout? value) => OnPropertyChanged(nameof(GraphCount));
     partial void OnAutoCollapseChanged(bool value) => UpdateFolding();
 
@@ -265,18 +234,16 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     private async Task LayoutAsync(PlanStatement? current, CancellationToken token)
     {
         if (current == null) return;
-        var orientation = Vertical;
-        var compactLayout = Compact;
         var collapsed = folding.Snapshot();
         try
         {
-            var layout = await Task.Run(() => new PlanLayout(current.Operators, orientation, token, collapsed, compactLayout), token);
-            if (!token.IsCancellationRequested && ReferenceEquals(current, Statement) && orientation == Vertical && compactLayout == Compact)
+            var layout = await Task.Run(() => new PlanLayout(current.Operators, token: token, collapsed: collapsed, compact: true), token);
+            if (!token.IsCancellationRequested && ReferenceEquals(current, Statement))
                 Layout = layout;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // A different statement or orientation was requested.
+            // A different statement or fold state was requested.
         }
     }
 
@@ -308,7 +275,10 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     private void RefreshOperators()
     {
         var previous = SelectedRow;
-        Ranking = ActiveMetric.Rank(Filter.Apply(AllRows, Search), AvailableOnly);
+        var ranking = ActiveMetric.Rank(Filter.Apply(AllRows, Search), AvailableOnly);
+        Ranking = OrderByNodeId
+            ? ranking.OrderBy(r => r.Row.Operator.NodeId == null).ThenBy(r => r.Row.Operator.NodeId).ToArray()
+            : ranking;
         var visible = Ranking.Select(r => r.Row).ToHashSet(ReferenceEqualityComparer.Instance);
         Rows.Filter = item => visible.Contains(item);
         SelectedRow = visible.Contains(previous) ? previous : Rows.Cast<OperatorAnalysis>().FirstOrDefault();

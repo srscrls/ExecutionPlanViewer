@@ -43,5 +43,6 @@ public sealed class PlanOperator
     public required IReadOnlyList<string> Predicates { get; init; }
     public required IReadOnlyList<string> Warnings { get; init; }
     public Func<CancellationToken, string>? ReadLocalXml { get; init; }
+    public Func<CancellationToken, string>? ReadSubtreeXml { get; init; }
     public required Func<string> ReadXml { get; init; }
 }

@@ -34,10 +34,6 @@ internal static class StatementDetails
                 if (q.MemoryGrant?.TryGetValue("GrantWaitTime", out var wait) == true && long.TryParse(wait, out var ms))
                     lines.Add($"Grant wait   {Format(ms)}");
             }
-            lines.Add("\nWAITS    ·    duration    ·    count");
-            if (q.Waits.Count == 0) lines.Add("No wait statistics reported.");
-            foreach (var wait in q.Waits.OrderByDescending(w => w.TimeMs))
-                lines.Add($"{wait.Type ?? "—"}    ·    {Format(wait.TimeMs)}    ·    {wait.Count?.ToString("N0") ?? "—"}");
         }
         if (rows.Count > 0)
         {

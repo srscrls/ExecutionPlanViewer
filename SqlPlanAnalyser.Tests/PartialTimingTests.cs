@@ -79,6 +79,39 @@ public class PartialTimingTests
         Assert.Null((await Analyse(BatchParent(gap)))[0].Timing.Cpu.SubtreeMs.Value);
     }
 
+    [Fact]
+    public async Task RepeatedTopEstimatesOnlyMatchedCompletedRowScanCalls()
+    {
+        var child = Node(2, "Clustered Index Scan", 80, 90, calls: 5);
+        var tree = Node(1, "Top", 80, 91, child, 5)
+            .Replace("ActualExecutions=\"5\"", "ActualExecutions=\"5\" ActualEndOfScans=\"5\"");
+        var rows = await Analyse(tree);
+        var top = rows[0];
+        Assert.Equal(0, top.Timing.Cpu.SelfMs.Value);
+        Assert.Equal(1, top.Timing.Elapsed.SelfMs.Value);
+        Assert.Equal(MetricReliability.Estimated, top.Timing.Cpu.SelfMs.Reliability);
+        Assert.Equal(80, top.Timing.Cpu.SubtreeMs.Value);
+        Assert.Equal(91, top.Timing.Elapsed.ReportedMs.Value);
+        Assert.Null(top.VerifiedSelfCpuMs);
+        Assert.Null(top.Resources.StatementCpuPercent.Value);
+        Assert.False(RankingMetric.TimeScopes[0].Rank(rows).Last().RawCpu);
+        Assert.Null((await Analyse(tree, estimate: false))[0].Timing.Cpu.SelfMs.Value);
+        Assert.Null((await Analyse(tree, "ExclusiveProfileTimeActive='true'"))[0].Timing.Cpu.SelfMs.Value);
+        foreach (var invalid in new[]
+        {
+            tree.Replace("ActualEndOfScans=\"5\"", "ActualEndOfScans=\"4\""),
+            tree.Replace("ActualEndOfScans=\"5\"", ""),
+            tree.Replace("Top", "Sort"),
+            tree.Replace("Clustered Index Scan", "Filter"),
+            tree.Replace("Row", "Batch"),
+            Node(1, "Top", 80, 91, child, 4).Replace("ActualExecutions=", "ActualEndOfScans=\"4\" ActualExecutions=")
+        })
+            Assert.Null((await Analyse(invalid))[0].Timing.Cpu.SelfMs.Value);
+        var inconsistent = await Analyse(tree.Replace("ActualElapsedms=\"90\"", "ActualElapsedms=\"95\""));
+        Assert.Null(inconsistent[0].Timing.Elapsed.SelfMs.Value);
+        Assert.Equal(0, inconsistent[0].Timing.Cpu.SelfMs.Value);
+    }
+
     private static string Node(int id, string name, long? cpu, long elapsed, string children = "", int calls = 1)
     {
         var record = cpu == null ? "" : $"""

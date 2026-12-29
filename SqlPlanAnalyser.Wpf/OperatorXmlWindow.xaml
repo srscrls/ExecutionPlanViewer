@@ -9,6 +9,6 @@
    <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
   </DockPanel>
   <edit:TextEditor x:Name="OperatorEditor" IsReadOnly="True" ShowLineNumbers="True" SyntaxHighlighting="XML"
-                   FontFamily="Consolas" FontSize="13" AutomationProperties.Name="Operator XML"/>
+                   FontFamily="Consolas" FontSize="13" WordWrap="True" AutomationProperties.Name="Operator XML"/>
  </DockPanel>
 </Window>

@@ -116,37 +116,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private PlanXmlWindow? xmlWindow;
-
-    private void OpenXml(object sender, RoutedEventArgs e)
-    {
-        if (xmlWindow == null)
-        {
-            xmlWindow = new PlanXmlWindow((MainViewModel)DataContext) { Owner = this };
-            xmlWindow.Closed += (_, _) => xmlWindow = null;
-            xmlWindow.Show();
-        }
-        else
-        {
-            if (xmlWindow.WindowState == WindowState.Minimized) xmlWindow.WindowState = WindowState.Normal;
-            xmlWindow.Activate();
-        }
-    }
-
     private GridLength inspectorWidth = new(3, GridUnitType.Star);
 
     private void ToggleInspector(object sender, RoutedEventArgs e)
     {
         bool properties = sender == PropertiesToggle && PropertiesToggle.IsChecked == true;
         bool findings = sender == FindingsToggle && FindingsToggle.IsChecked == true;
+        bool statement = sender == StatementToggle && StatementToggle.IsChecked == true;
+        StatementToggle.IsChecked = statement;
+        StatementPanel.Visibility = statement ? Visibility.Visible : Visibility.Collapsed;
         PropertiesToggle.IsChecked = properties;
         FindingsToggle.IsChecked = findings;
         PropertiesPanel.Visibility = properties ? Visibility.Visible : Visibility.Collapsed;
         FindingsPanel.Visibility = findings ? Visibility.Visible : Visibility.Collapsed;
         if (InspectorColumn.Width.Value > 0) inspectorWidth = InspectorColumn.Width;
-        InspectorSplitter.Visibility = properties || findings ? Visibility.Visible : Visibility.Collapsed;
-        InspectorColumn.MinWidth = properties || findings ? 240 : 0;
-        InspectorColumn.Width = properties || findings ? inspectorWidth : new GridLength(0);
+        InspectorSplitter.Visibility = properties || findings || statement ? Visibility.Visible : Visibility.Collapsed;
+        InspectorColumn.MinWidth = properties || findings || statement ? 240 : 0;
+        InspectorColumn.Width = properties || findings || statement ? inspectorWidth : new GridLength(0);
     }
 
     private GridLength rankingWidth;
@@ -180,11 +166,10 @@ public partial class MainWindow : Window
     private void ShowTimings(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel model || model.Statements.Count == 0) return;
-        var dialog = new TimingsWindow(model.Statements, model.Statement, model.EstimateInclusiveRows) { Owner = this };
+        var dialog = new TimingsWindow(model.Statements, model.Statement) { Owner = this };
         if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
         {
             model.Statement = dialog.SelectedStatement;
-            ShowSql();
         }
     }
 
