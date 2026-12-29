@@ -7,6 +7,56 @@ namespace SqlPlanAnalyser.Tests;
 public class OperatorPropertiesTests
 {
     [Fact]
+    public async Task LocalXmlAndDetailsExcludeNestedOperatorsEvenWithRepeatedIds()
+    {
+        var plan = await ShowPlanParser.ParseTextAsync("""
+            <p:ShowPlanXML xmlns:p="urn:plan"><p:Batch><p:Statements><p:StmtSimple><p:QueryPlan>
+             <p:RelOp NodeId="1" PhysicalOp="Hash Match" EstimateRowsWithoutRowGoal="42" AvgRowSize="8" TableCardinality="0">
+              <p:RunTimeInformation>
+               <p:RunTimeCountersPerThread Thread="0" UsedMemoryGrant="0"/>
+               <p:RunTimeCountersPerThread Thread="2" ActualReadAheads="0" InputMemoryGrant="80" OutputMemoryGrant="90" UsedMemoryGrant="60"/>
+              </p:RunTimeInformation>
+              <p:Hash>
+               <p:HashKeysBuild><p:ColumnReference Alias="[a]" Column="Key"/></p:HashKeysBuild>
+               <p:HashKeysProbe><p:ColumnReference Column="Expr1"/></p:HashKeysProbe>
+               <p:Future Keep="yes">retained</p:Future>
+               <p:RelOp NodeId="1" PhysicalOp="Sort"><p:Sort>
+                <p:OrderBy><p:OrderByColumn Ascending="0"><p:ColumnReference Table="Items" Column="Id"/></p:OrderByColumn></p:OrderBy>
+                <p:DefinedValues><p:DefinedValue><p:ColumnReference Column="Expr1"/>
+                  <p:ScalarOperator ScalarString="Id+1"/>
+                </p:DefinedValue></p:DefinedValues>
+               </p:Sort></p:RelOp>
+              </p:Hash>
+             </p:RelOp>
+            </p:QueryPlan></p:StmtSimple></p:Statements></p:Batch></p:ShowPlanXML>
+            """);
+        var nodes = plan.Statements.Single().Operators;
+        var root = nodes[0];
+        var original = root.ReadXml();
+        var local = System.Xml.Linq.XElement.Parse(root.ReadLocalXml!(default));
+        Assert.Equal("urn:plan", local.Name.NamespaceName);
+        Assert.DoesNotContain(local.Descendants(), e => e.Name.LocalName == "RelOp");
+        Assert.Contains("retained", local.Value);
+        Assert.Contains("OrderByColumn", original);
+        Assert.Equal(original, root.ReadXml());
+        Assert.Throws<OperationCanceledException>(() => root.ReadLocalXml(new CancellationToken(true)));
+        var parent = new OperatorProperties(root);
+        Assert.Null(root.Counters[0].ReadAheads);
+        Assert.Equal(0L, root.Counters[1].ReadAheads);
+        Assert.True(parent.HasWorkers && parent.HasJoin && parent.HasMemory);
+        Assert.False(parent.HasSort || parent.HasDefinitions);
+        Assert.Equal(new[] { "[a].Key", "Expr1" }, root.JoinDetails.Select(d => d.Text));
+        Assert.Equal(new[] { "0 KB", "80 KB", "90 KB", "60 KB" }, parent.Memory.Select(d => d.Text));
+        Assert.Equal(42, root.EstimatedRowsWithoutRowGoal);
+        Assert.Equal(0, root.TableCardinality);
+        Assert.Equal(8, root.AverageRowSize);
+        var child = new OperatorProperties(nodes[1]);
+        Assert.False(child.HasJoin || child.HasMemory || child.HasWorkers);
+        Assert.Equal(new PlanDetail("Descending", "Items.Id"), Assert.Single(nodes[1].SortDetails));
+        Assert.Equal(new PlanDetail("Expr1", "Id+1"), Assert.Single(nodes[1].DefinedValues));
+    }
+
+    [Fact]
     public async Task ShowsLocalEstimatesObjectAndQualifiedOutputsWithoutParentWarnings()
     {
         var plan = await ShowPlanParser.ParseTextAsync("""

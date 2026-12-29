@@ -14,7 +14,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     [ObservableProperty] private string status = "Open a .sqlplan or .xml file, or paste a copied XML plan.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
     [ObservableProperty] private PlanStatement? statement;
-    public string Summary => StatementDetails.Describe(Statement, AllRows);
     [ObservableProperty] private PlanLayout? layout;
     [ObservableProperty] private bool vertical;
     [ObservableProperty] private bool compact = true;
@@ -48,7 +47,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
     [ObservableProperty] private OperatorProperties? properties;
-    [ObservableProperty] private string details = "";
+    [ObservableProperty] private IReadOnlyList<TimingRow> calculations = [];
+    [ObservableProperty] private string timingNotes = "";
+    [ObservableProperty] private IReadOnlyList<PlanDetail> resources = [];
     private ExecutionPlan? plan;
     [ObservableProperty] private bool showPlanXml;
     [ObservableProperty] private PlanXml? fullXml;
@@ -206,7 +207,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         var coverage = value == null ? null : new PlanCoverage([value]);
         EstimatedOnly = coverage?.EstimatedOnly == true;
         CoverageLabel = coverage?.Label ?? "";
-        OnPropertyChanged(nameof(Summary));
         Findings = [];
         FindingStatus = value == null ? "Select a statement." : "Checking this statement…";
         Ranking = [];
@@ -328,7 +328,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
             var selected = SelectedRow?.Operator;
             AllRows = analysis;
-            OnPropertyChanged(nameof(Summary));
 
             Rows = new(analysis.ToList());
             RefreshOperators();
@@ -396,73 +395,45 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         OnPropertyChanged(nameof(SelectedRank));
         if (Navigation != null) SqlTarget = Navigation.Locate(value?.Operator);
         Properties = value == null ? null : new OperatorProperties(value.Operator);
-        Details = value == null ? "" : Describe(value);
+        Calculations = value == null ? [] : TimingRow.For(value.Timing);
+        TimingNotes = string.Join(Environment.NewLine, Calculations
+            .SelectMany(r => new[] { r.Cpu, r.Elapsed })
+            .Where(m => m.UnavailableReason != null || m.IsLowerBound)
+            .Select(m => m.UnavailableReason ?? m.Provenance).Distinct());
+        Resources = value?.HasRuntime == true ? ResourceDetails(value) : [];
     }
 
-    private static string Describe(OperatorAnalysis row)
+    private static IReadOnlyList<PlanDetail> ResourceDetails(OperatorAnalysis row)
     {
-        var op = row.Operator;
-        var lines = new List<string>();
-        void Add(string name, object? value) => lines.Add($"{name}    {value ?? "—"}");
-        void AddMetric<T>(string name, Metric<T> metric, string unit = " ms", bool missing = false) where T : struct
+        var details = new List<PlanDetail>();
+        void Add<T>(string label, Metric<T> metric, string unit = "") where T : struct
         {
-            var label = metric.Reliability == MetricReliability.DirectlyReported ? "Reported" : metric.Reliability.ToString();
-            var value = metric.Value switch
+            var text = metric.Value switch
             {
-                null when missing => "0 ms* (unrecorded)",
                 null => "—",
-                var time when unit == " ms" => DurationConverter.Format(Convert.ToDouble(time)),
-                long count => $"{count:N0}{unit}",
+                var time when unit == "ms" => DurationConverter.Format(Convert.ToDouble(time)),
+                long count => $"{count:N0}",
                 var number => $"{number:G6}{unit}"
             };
-            Add(name, $"{(metric.IsLowerBound ? "≥ " : "")}{value} · {label}");
-            lines.Add(metric.UnavailableReason ?? metric.Provenance);
+            details.Add(new(label, text));
         }
-        if (row.HasRuntime)
+        var metrics = row.Resources;
+        Add("Statement CPU share", metrics.StatementCpuPercent, "%");
+        Add("Rows per execution", metrics.RowsPerExecution);
+        Add("Cardinality error", metrics.CardinalityErrorFactor, "×");
+        Add("Read / returned", metrics.RowsReadPerRow, "×");
+        Add("Rows read / execution", metrics.RowsReadPerExecution);
+        Add("Logical reads / exec.", metrics.LogicalReadsPerExecution);
+        Add("Physical reads / exec.", metrics.PhysicalReadsPerExecution);
+        Add("Reported CPU / exec.", metrics.ReportedCpuMsPerExecution, "ms");
+        Add("Reported elapsed / exec.", metrics.ReportedElapsedMsPerExecution, "ms");
+        if (row.Operator.Counters.Count > 1)
         {
-            AddMetric("Self elapsed", row.Timing.Elapsed.SelfMs, missing: row.MissingElapsedTime);
-            AddMetric("Subtree elapsed", row.Timing.Elapsed.SubtreeMs, missing: row.MissingElapsedTime);
-            AddMetric("Reported elapsed", row.Timing.Elapsed.ReportedMs, missing: row.MissingElapsedTime);
-            if (row.Timing.LongestWorkerMs != null)
-                AddMetric("Longest worker interval", row.Timing.LongestWorkerMs);
-            AddMetric("Self CPU", row.Timing.Cpu.SelfMs, missing: row.MissingCpuTime);
-            AddMetric("Subtree CPU", row.Timing.Cpu.SubtreeMs, missing: row.MissingCpuTime);
-            AddMetric("Reported CPU", row.Timing.Cpu.ReportedMs, missing: row.MissingCpuTime);
-            lines.Add("");
-            var metrics = row.Resources;
-            AddMetric("Statement CPU share", metrics.StatementCpuPercent, "%");
-            AddMetric("Actual rows", metrics.Rows, "");
-            AddMetric("Executions", metrics.Executions, "");
-            AddMetric("Rows per execution", metrics.RowsPerExecution, "");
-            AddMetric("Cardinality error", metrics.CardinalityErrorFactor, "×");
-            AddMetric("Rows read", metrics.RowsRead, "");
-            AddMetric("Rows read per returned row", metrics.RowsReadPerRow, "×");
-            AddMetric("Logical reads", metrics.LogicalReads, "");
-            AddMetric("Physical reads", metrics.PhysicalReads, "");
-            AddMetric("Rows read per execution", metrics.RowsReadPerExecution, "");
-            AddMetric("Logical reads per execution", metrics.LogicalReadsPerExecution, "");
-            AddMetric("Physical reads per execution", metrics.PhysicalReadsPerExecution, "");
-            AddMetric("Reported CPU per execution", metrics.ReportedCpuMsPerExecution);
-            AddMetric("Reported elapsed per execution", metrics.ReportedElapsedMsPerExecution);
-            AddMetric("Worker row skew", metrics.RowSkew, "×");
-            AddMetric("Worker reported CPU skew", metrics.CpuSkew, "×");
-            AddMetric("Worker elapsed skew", metrics.ElapsedSkew, "×");
-            lines.Add("");
+            Add("Row skew", metrics.RowSkew, "×");
+            Add("CPU skew", metrics.CpuSkew, "×");
+            Add("Elapsed skew", metrics.ElapsedSkew, "×");
+            if (row.Timing.LongestWorkerMs is { } longest) Add("Longest worker", longest, "ms");
         }
-        Add("Parallel", op.Parallel);
-        Add("Query DOP", op.Query?.DegreeOfParallelism);
-        if (row.HasRuntime)
-        {
-            Add("Query CPU", DurationConverter.Format(op.Query?.CpuMs));
-            Add("Query elapsed", DurationConverter.Format(op.Query?.ElapsedMs));
-            Add("ExclusiveProfileTimeActive", op.Query?.ExclusiveProfileTimeActive);
-        }
-        Add("Runtime records", op.Counters.Count);
-        foreach (var counter in op.Counters)
-        {
-            lines.Add("");
-            foreach (var pair in counter.Attributes) Add(pair.Key, pair.Value);
-        }
-        return string.Join(Environment.NewLine, lines);
+        return details;
     }
 }

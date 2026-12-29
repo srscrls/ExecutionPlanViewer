@@ -99,6 +99,23 @@ public partial class MainWindow : Window
         }
     }
 
+    private OperatorXmlWindow? operatorWindow;
+
+    private void OpenOperatorXml(object sender, RoutedEventArgs e)
+    {
+        if (operatorWindow == null)
+        {
+            operatorWindow = new OperatorXmlWindow((MainViewModel)DataContext) { Owner = this };
+            operatorWindow.Closed += (_, _) => operatorWindow = null;
+            operatorWindow.Show();
+        }
+        else
+        {
+            if (operatorWindow.WindowState == WindowState.Minimized) operatorWindow.WindowState = WindowState.Normal;
+            operatorWindow.Activate();
+        }
+    }
+
     private PlanXmlWindow? xmlWindow;
 
     private void OpenXml(object sender, RoutedEventArgs e)
@@ -163,7 +180,7 @@ public partial class MainWindow : Window
     private void ShowTimings(object sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel model || model.Statements.Count == 0) return;
-        var dialog = new TimingsWindow(model.Statements) { Owner = this };
+        var dialog = new TimingsWindow(model.Statements, model.Statement, model.EstimateInclusiveRows) { Owner = this };
         if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
         {
             model.Statement = dialog.SelectedStatement;

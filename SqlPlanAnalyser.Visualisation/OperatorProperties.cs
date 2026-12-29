@@ -4,6 +4,15 @@ namespace SqlPlanAnalyser.Visualisation;
 
 public sealed class OperatorProperties
 {
+    public PlanOperator Operator { get; }
+    public bool HasJoin => Operator.JoinDetails.Count > 0;
+    public bool HasSort => Operator.SortDetails.Count > 0;
+    public bool HasDefinitions => Operator.DefinedValues.Count > 0;
+    public bool HasWorkers => Operator.Counters.Count > 1;
+    public string WorkersTitle => $"Worker statistics ({Operator.Counters.Count})";
+    public IReadOnlyList<PlanDetail> Memory { get; }
+    public bool HasMemory => Memory.Count > 0;
+    public IReadOnlyList<PlanDetail> Runtime { get; }
     public IReadOnlyList<PlanDetail> Estimates { get; }
     public IReadOnlyList<PlanDetail> ObjectDetails { get; }
     public IReadOnlyList<PlanDetail> Outputs { get; }
@@ -16,12 +25,32 @@ public sealed class OperatorProperties
 
     public OperatorProperties(PlanOperator op)
     {
+        Operator = op;
+        var memory = new List<PlanDetail>();
+        foreach (var worker in op.Counters)
+        {
+            foreach (var (key, label) in MemoryFields)
+                if (worker.Attributes.TryGetValue(key, out var amount))
+                    memory.Add(new($"Thread {worker.Thread?.ToString() ?? "—"} · {label}", $"{amount} KB"));
+        }
+        Memory = memory;
+        var modes = op.Counters.Select(c => c.ExecutionMode).OfType<string>().Distinct().ToArray();
+        var runtime = new List<PlanDetail>();
+        if (modes.Length > 0) runtime.Add(new("Execution mode", string.Join(", ", modes)));
+        if (op.Parallel.HasValue) runtime.Add(new("Parallel", op.Parallel.Value ? "Yes" : "No"));
+        if (op.Counters.Count == 1 && op.Counters[0].ReadAheads is long reads)
+            runtime.Add(new("Read-ahead reads", $"{reads:N0}"));
+        Runtime = runtime;
+
         static string Number(double? value) => value?.ToString("G10") ?? "—";
         Estimates =
         [
             new("Execution mode", op.EstimatedMode ?? "—"),
             new("Rows per execution", Number(op.EstimatedRows)),
             new("Rows read", Number(op.EstimatedRowsRead)),
+            new("Rows without row goal", Number(op.EstimatedRowsWithoutRowGoal)),
+            new("Table cardinality", Number(op.TableCardinality)),
+            new("Average row size (B)", Number(op.AverageRowSize)),
             new("Rebinds", Number(op.EstimatedRebinds)),
             new("Rewinds", Number(op.EstimatedRewinds)),
             new("CPU cost", Number(op.EstimatedCpu)),
@@ -61,6 +90,13 @@ public sealed class OperatorProperties
         }).ToArray();
         Warnings = op.WarningDetails;
     }
+
+    private static readonly (string Key, string Label)[] MemoryFields =
+    [
+        ("InputMemoryGrant", "Input grant"),
+        ("OutputMemoryGrant", "Output grant"),
+        ("UsedMemoryGrant", "Used grant")
+    ];
 
     private static PlanDetail Column(OutputColumn column)
     {

@@ -20,6 +20,12 @@ public sealed class PlanOperator
     public string? PredicateText { get; init; }
     public IReadOnlyList<string> PredicateColumns { get; init; } = [];
     public string? Index { get; init; }
+    public double? AverageRowSize { get; init; }
+    public double? TableCardinality { get; init; }
+    public double? EstimatedRowsWithoutRowGoal { get; init; }
+    public IReadOnlyList<PlanDetail> JoinDetails { get; init; } = [];
+    public IReadOnlyList<PlanDetail> SortDetails { get; init; } = [];
+    public IReadOnlyList<PlanDetail> DefinedValues { get; init; } = [];
     public double? EstimatedRows { get; init; }
     public double? EstimatedRowsRead { get; init; }
     public double? EstimatedRebinds { get; init; }
@@ -36,5 +42,6 @@ public sealed class PlanOperator
     public IReadOnlyList<PlanDetail> WarningDetails { get; init; } = [];
     public required IReadOnlyList<string> Predicates { get; init; }
     public required IReadOnlyList<string> Warnings { get; init; }
+    public Func<CancellationToken, string>? ReadLocalXml { get; init; }
     public required Func<string> ReadXml { get; init; }
 }

@@ -202,6 +202,18 @@ public static class ShowPlanParser
                     (Attr(e, "Table") == null || Attr(e, "Table") == Attr(obj, "Table")) &&
                     (Attr(e, "Alias") == null || Attr(e, "Alias") == Attr(obj, "Alias")))
                 .Select(e => Attr(e, "Column")).OfType<string>().Distinct().ToArray(),
+            AverageRowSize = Number(node, "AvgRowSize"),
+            TableCardinality = Number(node, "TableCardinality"),
+            EstimatedRowsWithoutRowGoal = Number(node, "EstimateRowsWithoutRowGoal"),
+            JoinDetails = ReadJoinKeys(local).ToArray(),
+            SortDetails = local.Where(e => e.Name.LocalName == "OrderByColumn")
+                .Select(e => new PlanDetail(Flag(e, "Ascending") switch
+                {
+                    true => "Ascending", false => "Descending", null => "Order unspecified"
+                }, ColumnName(Child(e, "ColumnReference")) ?? e.ToString())).ToArray(),
+            DefinedValues = local.Where(e => e.Name.LocalName == "DefinedValue" && Child(e, "ScalarOperator") != null)
+                .Select(e => new PlanDetail(ColumnName(Child(e, "ColumnReference")) ?? "Expression",
+                    Attr(Child(e, "ScalarOperator"), "ScalarString") ?? e.ToString())).ToArray(),
             EstimatedRows = Number(node, "EstimateRows"),
             EstimatedRowsRead = Number(node, "EstimatedRowsRead"),
             EstimatedRebinds = Number(node, "EstimateRebinds"),
@@ -213,7 +225,7 @@ public static class ShowPlanParser
                 .Select(e => new ThreadCounters(Int(e, "Thread"), Long(e, "ActualRows"),
                     Long(e, "ActualRowsRead"), Long(e, "ActualExecutions"), Long(e, "ActualCPUms"),
                     Long(e, "ActualElapsedms"), Long(e, "ActualLogicalReads"), Long(e, "ActualPhysicalReads"),
-                    Attr(e, "ActualExecutionMode"), Attributes(e))).ToArray(),
+                    Attr(e, "ActualExecutionMode"), Attributes(e)) { ReadAheads = Long(e, "ActualReadAheads") }).ToArray(),
             OutputReferences = Child(node, "OutputList")?.Elements()
                 .Where(e => e.Name.LocalName == "ColumnReference" && Attr(e, "Column") != null)
                 .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
@@ -223,8 +235,59 @@ public static class ShowPlanParser
             PredicateDetails = predicates.SelectMany(ReadPredicateDetails).ToArray(),
             Warnings = warnings.Select(e => e.ToString()).ToArray(),
             WarningDetails = warnings.SelectMany(ReadWarningDetails).ToArray(),
+            ReadLocalXml = token => LocalXml(node, token),
             ReadXml = () => node.ToString()
         };
+    }
+
+    // Copy only this RelOp's own XML, without cloning or modifying its input trees.
+    private static string LocalXml(XElement node, CancellationToken token)
+    {
+        var root = new XElement(node.Name, node.Attributes());
+        var pending = new Stack<(XElement Source, XElement Target)>();
+        pending.Push((node, root));
+        while (pending.TryPop(out var pair))
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var child in pair.Source.Nodes())
+            {
+                if (child is not XElement element)
+                {
+                    pair.Target.Add(child);
+                    continue;
+                }
+                if (element.Name.LocalName is "RelOp" or "QueryPlan" || IsStatement(element)) continue;
+                var copy = new XElement(element.Name, element.Attributes());
+                pair.Target.Add(copy);
+                pending.Push((element, copy));
+            }
+        }
+        return root.ToString();
+    }
+
+    private static string? ColumnName(XElement? column)
+    {
+        if (Attr(column, "Column") is not string name) return null;
+        return (Attr(column, "Alias") ?? Attr(column, "Table")) is string source ? $"{source}.{name}" : name;
+    }
+
+    private static IEnumerable<PlanDetail> ReadJoinKeys(IEnumerable<XElement> local)
+    {
+        foreach (var element in local)
+        {
+            var label = element.Name.LocalName switch
+            {
+                "HashKeysBuild" => "Build key",
+                "HashKeysProbe" => "Probe key",
+                "InnerSideJoinColumns" => "Inner key",
+                "OuterSideJoinColumns" => "Outer key",
+                "OuterReferences" => "Outer reference",
+                _ => null
+            };
+            if (label == null) continue;
+            foreach (var column in element.Elements(element.Name.Namespace + "ColumnReference"))
+                if (ColumnName(column) is string name) yield return new(label, name);
+        }
     }
 
     private static IEnumerable<PlanDetail> ReadPredicateDetails(XElement predicate)

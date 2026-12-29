@@ -27,7 +27,13 @@
    <Button Content="Open statement" Click="OpenStatement" IsDefault="True" Padding="16,6" Background="#B6EFE7"/>
    <Button Content="Close" IsCancel="True" Padding="16,6" Margin="10,0"/>
   </DockPanel>
-  <TabControl>
+  <Grid>
+   <Grid.RowDefinitions>
+    <RowDefinition Height="3*" MinHeight="100"/>
+    <RowDefinition Height="7"/>
+    <RowDefinition Height="2*" MinHeight="75"/>
+   </Grid.RowDefinitions>
+  <TabControl x:Name="ReviewTabs">
    <TabItem Header="Statements" Padding="12,6">
     <DockPanel>
      <WrapPanel DockPanel.Dock="Top" Margin="6,8">
@@ -81,5 +87,21 @@
     </DockPanel>
    </TabItem>
   </TabControl>
+   <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="#CBD6E0" ResizeDirection="Rows"/>
+   <Grid Grid.Row="2" Background="White">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <DockPanel Margin="10,6">
+     <TextBlock DockPanel.Dock="Top" Text="Statement details" Foreground="#12556E" FontWeight="SemiBold" FontSize="15"/>
+     <TextBox x:Name="SummaryText" Text="{Binding Summary, Mode=OneWay}" TextWrapping="Wrap"
+              BorderThickness="0" IsReadOnly="True" VerticalScrollBarVisibility="Auto"/>
+    </DockPanel>
+    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="#E1E7ED"/>
+    <DockPanel Grid.Column="2" Margin="10,6">
+     <TextBlock DockPanel.Dock="Top" Text="Captured SQL" Foreground="#12556E" FontWeight="SemiBold" FontSize="15"/>
+     <TextBox x:Name="StatementSql" Text="{Binding Statement.Sql, Mode=OneWay}" TextWrapping="Wrap" FontFamily="Consolas"
+              BorderThickness="0" IsReadOnly="True" VerticalScrollBarVisibility="Auto"/>
+    </DockPanel>
+   </Grid>
+  </Grid>
  </DockPanel>
 </Window>

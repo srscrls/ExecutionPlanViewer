@@ -14,7 +14,8 @@ public partial class TimingsWindow : Window
         ? (WaitGrid.SelectedItem as StatementWait)?.Statement
         : (Statements.SelectedItem as PlanTimeSummary)?.Statement;
 
-    public TimingsWindow(IReadOnlyList<PlanStatement> statements)
+    public TimingsWindow(IReadOnlyList<PlanStatement> statements, PlanStatement? initial = null,
+        bool estimateInclusiveRows = false)
     {
         InitializeComponent();
         var total = PlanTimeSummary.Summarise(statements);
@@ -38,6 +39,22 @@ public partial class TimingsWindow : Window
             "Wait durations can overlap. Select a wait and choose Open statement to inspect its plan.";
         WaitGrid.ItemsSource = waits;
         Sort(WaitGrid, "Wait.TimeMs", ListSortDirection.Descending);
+        if (initial != null && rows.FirstOrDefault(r => ReferenceEquals(r.Statement, initial)) is { } selected)
+        {
+            Statements.SelectedItem = selected;
+            Statements.ScrollIntoView(selected);
+        }
+        var details = new StatementDetailsViewModel(estimateInclusiveRows);
+        DataContext = details;
+        details.Statement = SelectedStatement;
+        ReviewTabs.SelectionChanged += (_, args) =>
+        {
+            if (args.OriginalSource != ReviewTabs && args.OriginalSource != Statements && args.OriginalSource != WaitGrid) return;
+            details.Statement = SelectedStatement;
+            SummaryText.ScrollToHome();
+            StatementSql.ScrollToHome();
+        };
+        Closed += (_, _) => details.RefreshCommand.Cancel();
     }
 
     private static void Sort(DataGrid grid, string path, ListSortDirection direction)

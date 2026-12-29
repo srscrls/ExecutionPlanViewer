@@ -1,0 +1,14 @@
+<Window x:Class="SqlPlanAnalyser.Wpf.OperatorXmlWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:edit="http://icsharpcode.net/sharpdevelop/avalonedit"
+ Title="Operator XML" Width="960" Height="700" MinWidth="450" MinHeight="280">
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="12">
+   <CheckBox DockPanel.Dock="Right" Content="Include child operators" IsChecked="{Binding IncludeChildren}"/>
+   <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+  </DockPanel>
+  <edit:TextEditor x:Name="OperatorEditor" IsReadOnly="True" ShowLineNumbers="True" SyntaxHighlighting="XML"
+                   FontFamily="Consolas" FontSize="13" AutomationProperties.Name="Operator XML"/>
+ </DockPanel>
+</Window>

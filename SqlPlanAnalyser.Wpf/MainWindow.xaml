@@ -382,10 +382,15 @@
    <GridSplitter x:Name="InspectorSplitter" Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" Visibility="Collapsed"/>
    <Grid Grid.Column="4">
     <DockPanel x:Name="PropertiesPanel" Visibility="Collapsed" Background="White">
-     <Expander DockPanel.Dock="Bottom" Header="Statement details" Margin="8">
-      <TextBox Text="{Binding Summary, Mode=OneWay}" IsReadOnly="True" MaxHeight="240" BorderThickness="0" Padding="6"
-               TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-     </Expander>
+     <Button x:Name="OperatorXmlButton" DockPanel.Dock="Bottom" Content="View operator XML…" Click="OpenOperatorXml" Margin="8" Padding="8,5">
+      <Button.Style>
+       <Style TargetType="Button">
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding SelectedRow}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </Button.Style>
+     </Button>
      <ScrollViewer x:Name="PropertyScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
        <StackPanel DataContext="{Binding SelectedRow}">
@@ -424,6 +429,18 @@
           <TextBlock Grid.Row="4" Text="Actual executions" Foreground="#475F72"/>
           <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Resources.Executions.Value, StringFormat={}{0:N0}, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
         </Grid>
+          <DockPanel Margin="12,2">
+           <TextBlock Text="Rows read" Foreground="#475F72"/>
+           <TextBlock Text="{Binding Resources.RowsRead.Value, StringFormat={}{0:N0}, TargetNullValue=—}" ToolTip="{Binding Resources.RowsRead.UnavailableReason}" TextAlignment="Right" FontWeight="SemiBold"/>
+          </DockPanel>
+          <DockPanel Margin="12,2">
+           <TextBlock Text="Physical reads" Foreground="#475F72"/>
+           <TextBlock Text="{Binding Resources.PhysicalReads.Value, StringFormat={}{0:N0}, TargetNullValue=—}" ToolTip="{Binding Resources.PhysicalReads.UnavailableReason}" TextAlignment="Right" FontWeight="SemiBold"/>
+          </DockPanel>
+          <ItemsControl Margin="10,0" ItemsSource="{Binding DataContext.Properties.Runtime, RelativeSource={RelativeSource AncestorType=Window}}" ItemTemplate="{StaticResource PropertyPair}"/>
+          <Expander Header="Resource metrics" Margin="10,5">
+           <ItemsControl ItemsSource="{Binding DataContext.Resources, RelativeSource={RelativeSource AncestorType=Window}}" ItemTemplate="{StaticResource PropertyPair}"/>
+          </Expander>
           <TextBlock Text="Reported times may include input work. — means unavailable." FontSize="12"
                      Foreground="#475F72" TextWrapping="Wrap" Margin="12,0,12,4"/>
          </StackPanel>
@@ -450,6 +467,69 @@
          <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding ObjectDetails}"
                        ItemTemplate="{StaticResource PropertyPair}" Tag="No object reported for this operator."/>
         </Expander>
+        <Expander x:Name="CalculationsSection" Style="{StaticResource PropertySection}" Header="Timing calculations"
+                  DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                  Visibility="{Binding SelectedRow.HasRuntime, Converter={StaticResource VisibleIf}}">
+         <StackPanel Margin="3,6">
+          <Grid>
+           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+           <TextBlock Text="Scope"/><TextBlock Grid.Column="1" TextAlignment="Right" Text="CPU"/>
+           <TextBlock Grid.Column="2" TextAlignment="Right" Text="Elapsed"/>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Calculations}">
+           <ItemsControl.ItemTemplate>
+            <DataTemplate>
+             <Grid Margin="0,3" TextBlock.FontSize="12">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Scope}" FontWeight="SemiBold"/>
+              <TextBlock Grid.Column="1" Text="{Binding CpuText}" ToolTip="{Binding CpuSource}" TextAlignment="Right" TextWrapping="Wrap"/>
+              <TextBlock Grid.Column="2" Text="{Binding ElapsedText}" ToolTip="{Binding ElapsedSource}" TextAlignment="Right" TextWrapping="Wrap"/>
+             </Grid>
+            </DataTemplate>
+           </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="R reported · D derived · E estimated · ≥ lower bound · — unavailable" FontSize="12" Foreground="#475F72" TextWrapping="Wrap" Margin="0,4"/>
+          <TextBlock Text="{Binding TimingNotes}" FontSize="12" TextWrapping="Wrap"/>
+         </StackPanel>
+        </Expander>
+        <Expander x:Name="WorkersSection" Style="{StaticResource PropertySection}" Header="{Binding WorkersTitle}"
+                  Visibility="{Binding HasWorkers, Converter={StaticResource VisibleIf}}">
+         <StackPanel>
+          <TextBlock Text="Reported counters per thread. Worker elapsed times may overlap." FontSize="12" TextWrapping="Wrap" Margin="4,6"/>
+          <DataGrid x:Name="WorkerGrid" ItemsSource="{Binding Operator.Counters}" MaxHeight="260" IsReadOnly="True"
+                    AutoGenerateColumns="False" FrozenColumnCount="1" HeadersVisibility="Column" EnableRowVirtualization="True"
+                    CanUserSortColumns="True" GridLinesVisibility="Horizontal" AlternatingRowBackground="#F6F9FC">
+           <DataGrid.Columns>
+            <DataGridTextColumn Header="Thread" SortMemberPath="Thread" Binding="{Binding Thread, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="CPU" SortMemberPath="CpuMs" Binding="{Binding CpuMs, Converter={StaticResource Duration}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Elapsed" SortMemberPath="ElapsedMs" Binding="{Binding ElapsedMs, Converter={StaticResource Duration}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Rows" SortMemberPath="Rows" Binding="{Binding Rows, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Rows read" SortMemberPath="RowsRead" Binding="{Binding RowsRead, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Logical reads" SortMemberPath="LogicalReads" Binding="{Binding LogicalReads, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Physical reads" SortMemberPath="PhysicalReads" Binding="{Binding PhysicalReads, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Executions" SortMemberPath="Executions" Binding="{Binding Executions, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Mode" SortMemberPath="ExecutionMode" Binding="{Binding ExecutionMode, FallbackValue=—, TargetNullValue=—}"/>
+            <DataGridTextColumn Header="Read-ahead" SortMemberPath="ReadAheads" Binding="{Binding ReadAheads, StringFormat={}{0:N0}, TargetNullValue=—}"/>
+           </DataGrid.Columns>
+          </DataGrid>
+         </StackPanel>
+        </Expander>
+        <Expander x:Name="JoinSection" Style="{StaticResource PropertySection}" Header="Join details"
+                  Visibility="{Binding HasJoin, Converter={StaticResource VisibleIf}}">
+         <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Operator.JoinDetails}" ItemTemplate="{StaticResource PropertyEntry}"/>
+        </Expander>
+        <Expander x:Name="SortSection" Style="{StaticResource PropertySection}" Header="Sort details"
+                  Visibility="{Binding HasSort, Converter={StaticResource VisibleIf}}">
+         <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Operator.SortDetails}" ItemTemplate="{StaticResource PropertyEntry}"/>
+        </Expander>
+        <Expander x:Name="DefinitionsSection" Style="{StaticResource PropertySection}" Header="Defined values"
+                  Visibility="{Binding HasDefinitions, Converter={StaticResource VisibleIf}}">
+         <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Operator.DefinedValues}" ItemTemplate="{StaticResource PropertyEntry}"/>
+        </Expander>
+        <Expander x:Name="MemorySection" Style="{StaticResource PropertySection}" Header="Memory information"
+                  Visibility="{Binding HasMemory, Converter={StaticResource VisibleIf}}">
+         <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Memory}" ItemTemplate="{StaticResource PropertyPair}"/>
+        </Expander>
         <Expander x:Name="OutputsSection" Style="{StaticResource PropertySection}" Header="{Binding OutputsTitle}">
          <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Outputs}"
                        ItemTemplate="{StaticResource PropertyEntry}" Tag="No output columns reported."/>
@@ -463,10 +543,6 @@
                        ItemTemplate="{StaticResource PropertyEntry}" Tag="No warnings reported."/>
         </Expander>
        </StackPanel>
-       <Expander Header="Timing and worker details" Style="{StaticResource PropertySection}">
-        <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="4"
-                 TextWrapping="Wrap"/>
-       </Expander>
       </StackPanel>
      </ScrollViewer>
     </DockPanel>

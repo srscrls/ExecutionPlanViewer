@@ -20,6 +20,7 @@ internal static class StatementDetails
         foreach (var q in statement.Queries)
         {
             lines.Add($"\nQUERY {++number}    ·    DOP {q.DegreeOfParallelism?.ToString() ?? "—"}");
+            lines.Add($"Exclusive profiling   {q.ExclusiveProfileTimeActive?.ToString() ?? "—"}");
             lines.Add($"Elapsed   {Format(q.ElapsedMs)}    CPU   {Format(q.CpuMs)}");
             lines.Add($"Compile   {Format(q.CompileElapsedMs)}    CPU   {Format(q.CompileCpuMs)}");
             lines.Add($"UDF elapsed   {Format(q.UdfElapsedMs)}    CPU   {Format(q.UdfCpuMs)}");
@@ -50,7 +51,6 @@ internal static class StatementDetails
                 lines.Add($"{group.Count()} affected · {group.Key}");
         }
         lines.Add("\n— indicates unavailable data. Compile values may be cached. Separate parse CPU is unavailable.");
-        lines.Add("\nSQL\n" + statement.Sql);
         return string.Join(Environment.NewLine, lines);
     }
 }
