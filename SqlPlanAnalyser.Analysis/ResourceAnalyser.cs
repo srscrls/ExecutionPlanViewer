@@ -9,6 +9,7 @@ public static class ResourceAnalyser
     public static IReadOnlyList<OperatorAnalysis> AnalyseStatement(PlanStatement statement, CancellationToken token = default,
         bool estimateInclusiveRows = false)
     {
+        var coverage = new PlanCoverage([statement]);
         var timings = TimingAnalyser.AnalyseStatement(statement, token, estimateInclusiveRows);
         var singleQuery = statement.Queries.Count == 1 ? statement.Queries[0] : null;
         var results = new List<OperatorAnalysis>(timings.Count);
@@ -16,7 +17,7 @@ public static class ResourceAnalyser
         {
             token.ThrowIfCancellationRequested();
             var metrics = Measure(timing, singleQuery != null && ReferenceEquals(timing.Operator.Query, singleQuery));
-            results.Add(new(timing, metrics));
+            results.Add(new(timing, metrics) { HasRuntime = coverage.HasRuntimeFor(timing.Operator) });
         }
         return results;
     }

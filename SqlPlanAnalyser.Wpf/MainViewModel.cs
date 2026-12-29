@@ -39,6 +39,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     }
     [ObservableProperty] private string resultCount = "No operators";
     public IReadOnlyList<RankingMetric> Metrics => RankingMetric.TimeScopes;
+    [ObservableProperty] private bool estimatedOnly;
+    [ObservableProperty] private string coverageLabel = "";
+    public RankingMetric ActiveMetric => EstimatedOnly ? RankingMetric.EstimatedCost : RankBy;
     public IReadOnlyList<OperatorFilter> Filters => OperatorFilter.Choices;
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
@@ -166,6 +169,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         {
             var plan = paste ? await source.LoadClipboardAsync(token) : await source.LoadAsync(path, token);
             token.ThrowIfCancellationRequested();
+            var coverage = await Task.Run(() => new PlanCoverage(plan.Statements), token);
+            token.ThrowIfCancellationRequested();
             LoadPlanXmlCommand.Cancel();
             AttachSqlCommand.Cancel();
             procedure = null;
@@ -175,7 +180,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             if (ShowPlanXml) LoadPlanXmlCommand.Execute(null);
             Statements = plan.Statements;
             Statement = Statements[0];
-            Status = $"{Path.GetFileName(path)}   ·   {Statements.Count} statements   ·   Build {plan.Build ?? "unknown"}";
+            Status = $"{Path.GetFileName(path)}   ·   {Statements.Count} statements   ·   {coverage.Label}   ·   Build {plan.Build ?? "unknown"}";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -194,6 +199,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         IndexSqlCommand.Execute(value);
         folding.Clear();
         AllRows = [];
+        var coverage = value == null ? null : new PlanCoverage([value]);
+        EstimatedOnly = coverage?.EstimatedOnly == true;
+        CoverageLabel = coverage?.Label ?? "";
         OnPropertyChanged(nameof(Summary));
         Findings = [];
         FindingStatus = value == null ? "Select a statement." : "Checking this statement…";
@@ -215,7 +223,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         if (AutoCollapse)
         {
             // A search must not make a filtered-out hotspot eligible for folding.
-            var fullRanking = Ranking.Count == AllRows.Count ? Ranking : RankBy.Rank(AllRows);
+            var fullRanking = Ranking.Count == AllRows.Count ? Ranking : ActiveMetric.Rank(AllRows);
             values = new(AllRows.Count);
             foreach (var entry in fullRanking)
                 if (entry.NumericValue is double number) values.Add(entry.Row.Operator, number);
@@ -294,7 +302,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     private void RefreshOperators()
     {
         var previous = SelectedRow;
-        Ranking = RankBy.Rank(Filter.Apply(AllRows, Search), AvailableOnly);
+        Ranking = ActiveMetric.Rank(Filter.Apply(AllRows, Search), AvailableOnly);
         var visible = Ranking.Select(r => r.Row).ToHashSet(ReferenceEqualityComparer.Instance);
         Rows.Filter = item => visible.Contains(item);
         SelectedRow = visible.Contains(previous) ? previous : Rows.Cast<OperatorAnalysis>().FirstOrDefault();
@@ -352,7 +360,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             Findings = results;
             FindingStatus = results.Count > 0 ? "All operators · highest priority first"
                 : "No findings met the review thresholds.";
-            if (!rows.Any(r => r.Operator.Counters.Count > 0))
+            if (EstimatedOnly)
                 FindingStatus += " No runtime counters. Checks are limited to available plan evidence.";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -376,11 +384,12 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         var op = row.Operator;
         var lines = new List<string>();
         void Add(string name, object? value) => lines.Add($"{name}    {value ?? "—"}");
-        void AddMetric<T>(string name, Metric<T> metric, string unit = " ms") where T : struct
+        void AddMetric<T>(string name, Metric<T> metric, string unit = " ms", bool missing = false) where T : struct
         {
             var label = metric.Reliability == MetricReliability.DirectlyReported ? "Reported" : metric.Reliability.ToString();
             var value = metric.Value switch
             {
+                null when missing => "0 ms* (unrecorded)",
                 null => "—",
                 var time when unit == " ms" => DurationConverter.Format(Convert.ToDouble(time)),
                 long count => $"{count:N0}{unit}",
@@ -394,44 +403,50 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         Add("Physical", op.Physical);
         Add("Logical", op.Logical);
         lines.Add("");
-        AddMetric("Self elapsed", row.Timing.Elapsed.SelfMs);
-        AddMetric("Subtree elapsed", row.Timing.Elapsed.SubtreeMs);
-        AddMetric("Reported elapsed", row.Timing.Elapsed.ReportedMs);
-        if (row.Timing.LongestWorkerMs != null)
-            AddMetric("Longest worker interval", row.Timing.LongestWorkerMs);
-        AddMetric("Self CPU", row.Timing.Cpu.SelfMs);
-        AddMetric("Subtree CPU", row.Timing.Cpu.SubtreeMs);
-        AddMetric("Reported CPU", row.Timing.Cpu.ReportedMs);
-        lines.Add("");
-        var metrics = row.Resources;
-        AddMetric("Statement CPU share", metrics.StatementCpuPercent, "%");
-        AddMetric("Estimated rows per execution", metrics.EstimatedRows, "");
-        AddMetric("Actual rows", metrics.Rows, "");
-        AddMetric("Executions", metrics.Executions, "");
-        AddMetric("Rows per execution", metrics.RowsPerExecution, "");
-        AddMetric("Cardinality error", metrics.CardinalityErrorFactor, "×");
-        AddMetric("Rows read", metrics.RowsRead, "");
-        AddMetric("Rows read per returned row", metrics.RowsReadPerRow, "×");
-        AddMetric("Logical reads", metrics.LogicalReads, "");
-        AddMetric("Physical reads", metrics.PhysicalReads, "");
-        AddMetric("Rows read per execution", metrics.RowsReadPerExecution, "");
-        AddMetric("Logical reads per execution", metrics.LogicalReadsPerExecution, "");
-        AddMetric("Physical reads per execution", metrics.PhysicalReadsPerExecution, "");
-        AddMetric("Reported CPU per execution", metrics.ReportedCpuMsPerExecution);
-        AddMetric("Reported elapsed per execution", metrics.ReportedElapsedMsPerExecution);
-        AddMetric("Worker row skew", metrics.RowSkew, "×");
-        AddMetric("Worker reported CPU skew", metrics.CpuSkew, "×");
-        AddMetric("Worker elapsed skew", metrics.ElapsedSkew, "×");
-        lines.Add("");
+        if (row.HasRuntime)
+        {
+            AddMetric("Self elapsed", row.Timing.Elapsed.SelfMs, missing: row.MissingElapsedTime);
+            AddMetric("Subtree elapsed", row.Timing.Elapsed.SubtreeMs, missing: row.MissingElapsedTime);
+            AddMetric("Reported elapsed", row.Timing.Elapsed.ReportedMs, missing: row.MissingElapsedTime);
+            if (row.Timing.LongestWorkerMs != null)
+                AddMetric("Longest worker interval", row.Timing.LongestWorkerMs);
+            AddMetric("Self CPU", row.Timing.Cpu.SelfMs, missing: row.MissingCpuTime);
+            AddMetric("Subtree CPU", row.Timing.Cpu.SubtreeMs, missing: row.MissingCpuTime);
+            AddMetric("Reported CPU", row.Timing.Cpu.ReportedMs, missing: row.MissingCpuTime);
+            lines.Add("");
+            var metrics = row.Resources;
+            AddMetric("Statement CPU share", metrics.StatementCpuPercent, "%");
+            AddMetric("Actual rows", metrics.Rows, "");
+            AddMetric("Executions", metrics.Executions, "");
+            AddMetric("Rows per execution", metrics.RowsPerExecution, "");
+            AddMetric("Cardinality error", metrics.CardinalityErrorFactor, "×");
+            AddMetric("Rows read", metrics.RowsRead, "");
+            AddMetric("Rows read per returned row", metrics.RowsReadPerRow, "×");
+            AddMetric("Logical reads", metrics.LogicalReads, "");
+            AddMetric("Physical reads", metrics.PhysicalReads, "");
+            AddMetric("Rows read per execution", metrics.RowsReadPerExecution, "");
+            AddMetric("Logical reads per execution", metrics.LogicalReadsPerExecution, "");
+            AddMetric("Physical reads per execution", metrics.PhysicalReadsPerExecution, "");
+            AddMetric("Reported CPU per execution", metrics.ReportedCpuMsPerExecution);
+            AddMetric("Reported elapsed per execution", metrics.ReportedElapsedMsPerExecution);
+            AddMetric("Worker row skew", metrics.RowSkew, "×");
+            AddMetric("Worker reported CPU skew", metrics.CpuSkew, "×");
+            AddMetric("Worker elapsed skew", metrics.ElapsedSkew, "×");
+            lines.Add("");
+        }
+        AddMetric("Estimated rows per execution", row.Resources.EstimatedRows, "");
         Add("Database", op.Database);
         Add("Schema", op.Schema);
         Add("Table", op.Table);
         Add("Index", op.Index);
         Add("Parallel", op.Parallel);
         Add("Query DOP", op.Query?.DegreeOfParallelism);
-        Add("Query CPU", DurationConverter.Format(op.Query?.CpuMs));
-        Add("Query elapsed", DurationConverter.Format(op.Query?.ElapsedMs));
-        Add("ExclusiveProfileTimeActive", op.Query?.ExclusiveProfileTimeActive);
+        if (row.HasRuntime)
+        {
+            Add("Query CPU", DurationConverter.Format(op.Query?.CpuMs));
+            Add("Query elapsed", DurationConverter.Format(op.Query?.ElapsedMs));
+            Add("ExclusiveProfileTimeActive", op.Query?.ExclusiveProfileTimeActive);
+        }
         Add("Estimated mode", op.EstimatedMode);
         Add("Estimated rows read", op.EstimatedRowsRead);
         Add("Estimated rebinds", op.EstimatedRebinds);

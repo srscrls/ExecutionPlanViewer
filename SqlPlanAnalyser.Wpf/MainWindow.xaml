@@ -6,6 +6,14 @@
  Title="SqlPlanAnalyser" Width="1400" Height="820" MinWidth="950" MinHeight="640"
  Background="#F2F5F8" FontSize="14" Foreground="#172B43">
  <Window.Resources>
+  <BooleanToVisibilityConverter x:Key="VisibleIf"/>
+  <Style x:Key="RuntimeOnly" TargetType="FrameworkElement">
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding EstimatedOnly}" Value="True">
+     <Setter Property="Visibility" Value="Collapsed"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
   <local:RankHeatConverter x:Key="RankHeat"/>
   <local:DurationConverter x:Key="Duration"/>
   <DataTemplate x:Key="MetricCell">
@@ -31,6 +39,13 @@
         <Style.Triggers>
          <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="Time">
           <Setter Property="Text" Value="{Binding Value, Converter={StaticResource Duration}}"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="False">
+          <Setter Property="Text" Value="{Binding Value, Converter={StaticResource Duration}}"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentPresenter}}" Value="True">
+          <Setter Property="Text" Value="0 ms*"/>
+          <Setter Property="Foreground" Value="#57697C"/>
          </DataTrigger>
         </Style.Triggers>
        </Style>
@@ -75,7 +90,10 @@
    <Button Content="Cancel" Command="{Binding OpenCancelCommand}" Padding="12,4" Margin="0,10"/>
   </DockPanel>
   <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="18,10" TextWrapping="Wrap"/>
-  <TextBlock DockPanel.Dock="Top" Text="Statement" FontWeight="SemiBold" Margin="18,14,0,6"/>
+  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="18,14,0,6">
+   <TextBlock Text="Statement" FontWeight="SemiBold"/>
+   <TextBlock Text="{Binding CoverageLabel}" Margin="14,0" Foreground="#26566B"/>
+  </StackPanel>
   <ComboBox x:Name="Statements" DockPanel.Dock="Top" ItemsSource="{Binding Statements}" SelectedItem="{Binding Statement}"
             DisplayMemberPath="Label" Padding="8" Margin="18,0,18,12"/>
   <Grid DockPanel.Dock="Top" Margin="18,0,18,14">
@@ -97,7 +115,7 @@
    <CheckBox Grid.Column="2" VerticalAlignment="Center" Content="Ranked only" IsChecked="{Binding AvailableOnly}"
              ToolTip="Hide operators without a value for the selected ranking metric"/>
    <Button Grid.Column="3" Margin="12,0" Padding="12,3" Command="{Binding ClearFiltersCommand}" Content="Clear filters"/>
-   <Menu Grid.Column="4" Background="#DEE7F0" VerticalContentAlignment="Center">
+   <Menu Grid.Column="4" Style="{StaticResource RuntimeOnly}" Background="#DEE7F0" VerticalContentAlignment="Center">
     <MenuItem x:Name="ColumnMenu" Header="_Columns ▾" Padding="12,7"/>
    </Menu>
   </Grid>
@@ -111,6 +129,9 @@
    </Grid.ColumnDefinitions>
    <DockPanel x:Name="RankingPanel">
     <TextBlock DockPanel.Dock="Top" Text="Rank and colour by" FontWeight="SemiBold" Margin="0,6,0,8"/>
+    <TextBlock DockPanel.Dock="Top" Text="Estimated subtree cost" Margin="0,0,0,10"
+               Visibility="{Binding EstimatedOnly, Converter={StaticResource VisibleIf}}"/>
+    <StackPanel DockPanel.Dock="Top" Style="{StaticResource RuntimeOnly}">
     <ComboBox x:Name="RankMetric" DockPanel.Dock="Top" Padding="7" Margin="0,0,0,8"
               ItemsSource="{Binding Metrics}" DisplayMemberPath="DisplayName" SelectedItem="{Binding RankBy}"
               AutomationProperties.Name="Ranking metric"/>
@@ -118,7 +139,8 @@
               IsChecked="{Binding EstimateInclusiveRows}"
               ToolTip="For serial row plans with no profiling flag, assume counters include input work. E marks estimates. This setting applies until cleared."/>
     <TextBlock DockPanel.Dock="Top" FontSize="12" Foreground="#475F72" Margin="0,0,4,8" TextWrapping="Wrap"
-               Text="Raw = reported, possibly including inputs. Fallbacks do not affect rank or colour. E = estimate."/>
+               Text="Raw times may include inputs. 0 ms* = unrecorded. Fallbacks do not affect rank or colour."/>
+    </StackPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
       <TextBlock DockPanel.Dock="Right" Text="{Binding GraphCount}" Foreground="#536B80"/>
@@ -149,11 +171,24 @@
          <TextBlock Text="{Binding Row.Operator.NodeId, StringFormat=Node {0}, TargetNullValue=No ID}" FontSize="12"/>
          <TextBlock Text="{Binding Row.Operator.Table}" Margin="6,0,0,0" FontSize="12" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,5,0,0" VerticalAlignment="Center" TextElement.FontSize="12">
+        <DockPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,5,0,0">
+         <DockPanel.Style>
+          <Style TargetType="DockPanel">
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding Row.HasRuntime}" Value="True">
+             <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </DockPanel.Style>
+         <TextBlock Text="Est. subtree cost" FontSize="12"/>
+         <ContentPresenter Content="{Binding Row.EstimatedCost}" ContentTemplate="{StaticResource MetricCell}"/>
+        </DockPanel>
+        <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,5,0,0" Visibility="{Binding Row.HasRuntime, Converter={StaticResource VisibleIf}}" VerticalAlignment="Center" TextElement.FontSize="12">
          <TextBlock Text="{Binding CpuLabel}" ToolTip="{Binding Cpu.UnavailableReason}" VerticalAlignment="Center"/>
-         <ContentPresenter Tag="Time" Content="{Binding DisplayCpu}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter Tag="{Binding DataContext.Row.MissingCpuTime, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayCpu}" ContentTemplate="{StaticResource MetricCell}"/>
          <TextBlock Text="{Binding ElapsedLabel}" ToolTip="{Binding Elapsed.UnavailableReason}" VerticalAlignment="Center" Margin="5,0,0,0"/>
-         <ContentPresenter Tag="Time" Content="{Binding DisplayElapsed}" ContentTemplate="{StaticResource MetricCell}"/>
+         <ContentPresenter Tag="{Binding DataContext.Row.MissingElapsedTime, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Content="{Binding DisplayElapsed}" ContentTemplate="{StaticResource MetricCell}"/>
         </WrapPanel>
        </Grid>
        </Border>
@@ -223,7 +258,7 @@
     <DockPanel>
     <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold" Text="{Binding ResultCount}"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
-               Text="R  Reported    D  Derived    E  Estimated    —  Unavailable    ·    Hover for the reason"/>
+               Style="{StaticResource RuntimeOnly}" Text="R  Reported    D  Derived    E  Estimated    —  Unavailable    0 ms*  No timing recorded"/>
     <DataGrid x:Name="OperatorGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" FrozenColumnCount="2"
               IsSynchronizedWithCurrentItem="False"
               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column"
@@ -263,7 +298,7 @@
       <DataGridTextColumn Header="Est. read" Binding="{Binding Operator.EstimatedRowsRead}" MinWidth="107"/>
       <DataGridTextColumn Header="Table" Binding="{Binding Operator.Table}" MinWidth="75"/>
       <DataGridTextColumn Header="Index" Binding="{Binding Operator.Index}" MinWidth="75"/>
-      <DataGridTextColumn Header="Est. subtree cost" Binding="{Binding Operator.EstimatedSubtreeCost}" MinWidth="171"/>
+      <local:MetricColumn x:Name="CostColumn" Header="Est. subtree cost" MetricPath="EstimatedCost" MinWidth="171" CellTemplate="{StaticResource MetricCell}"/>
      </DataGrid.Columns>
     </DataGrid>
     </DockPanel>

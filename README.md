@@ -32,6 +32,14 @@ The picker and timing window use the same document-wide statement numbers, start
 
 Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The sort reports 33 ms. Its profiling flag is absent, so the grid withholds self time. The leaf reports 10 ms. Properties preserves the individual worker records and shows the longest supported worker interval. Parallel CPU totals require complete worker evidence. Operator wall-clock time remains unavailable for parallel queries.
 
+## Runtime coverage
+
+The status bar describes the file. The statement picker shows the selected statement's coverage. Queries with observed execution statistics are actual, including measured zeroes. An estimated label means no runtime evidence was found. A stripped actual plan may look identical. A document can contain a mixture of both, and a statement without a QueryPlan can have no plan to display.
+
+For estimated statements, cards, ranking, colour and operator statistics use **estimated subtree cost** from ShowPlan. Larger costs include input costs and have no time units. Unknown cost displays a dash. Selecting an actual statement restores the time controls and grid columns.
+
+For actual statements, `0 ms*` indicates an unrecorded CPU or elapsed counter. The asterisk distinguishes this display default from a measured zero. It never supplies data for calculations, ranking, colour, folding or findings. If SQL Server supplied worker counters but attribution is unsafe, the usual raw or unavailable display still applies.
+
 ## Follow a card into SQL or plan XML
 
 Open [SourceLinks.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SourceLinks.sqlplan). The lower panel has **Operator statistics** and **SQL statement** tabs.
@@ -74,7 +82,7 @@ The graph above the grid shows the entire selected statement. Arrows point from 
 - Select a node, list entry or grid row to highlight the same operator in all three views. A blue outline marks the selection. Filtered operators stay dimmed for context. Clicking one clears filters and selects it. Node identity is independent of the displayed ID.
 - **Properties** and **Findings** toggle the right panel. Selecting the other button switches content. Both panels start closed.
 - Cards show **Raw CPU** or **Raw elapsed** when the selected scope is unavailable but SQL Server recorded a scalar value. These fallback values can include input work and do not contribute to ranking, colour or automatic folding. Choose **Raw counters · reported** to rank by the original counters.
-- **Rank and colour by** controls both the list and the graph. The stripe on each ranking card matches the graph. Colours show the metric relative to the largest matching value, from teal at zero to red at the maximum. Grey means unavailable. High values alone do not imply an inefficient operator. Hover for the metric source or unavailable reason. Estimated plans lack reported timing. Their estimates remain sortable in the grid.
+- **Rank and colour by** controls both the list and the graph. The stripe on each ranking card matches the graph. Colours show the metric relative to the largest matching value, from teal at zero to red at the maximum. Grey means unavailable. High values alone do not imply an inefficient operator. Hover for the metric source or unavailable reason. Estimated statements use the largest matching estimated subtree cost as their colour maximum.
 - Zoom in for operator and object names, both durations and their reliability codes. At low zoom, colour blocks replace text. Below 3%, nearby nodes share a three-pixel cell. The selected operator takes priority, then the highest ranked node. Zoom in to distinguish individual nodes.
 
 ## Explore large plans

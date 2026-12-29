@@ -34,6 +34,18 @@ The AdventureWorks file reports build 17.0.5065.9. The generated query ran on bu
 
 Each stage gets three warmups and 20 measured iterations, with 40 for navigation. The harness ranks on rows returned. The collapse measurement uses precomputed values with the root selected. Visible counts were 184, 1,401 and 10,000 respectively. A branch stays visible if evidence is missing or the threshold is not met. Rendering uses fully expanded layouts with row weighting, an 800 × 360 graph and a cached 250 × 120 minimap. Navigation centres successive targets 113 indices apart and renders the canvas into a 96 DPI bitmap.
 
+## Horizontal layout feasibility
+
+A placement simulation compared the current one-lane-per-leaf layout with a compact alternative on fully expanded trees from a local capture. Both used 212 × 108 cards, 28 units between rows and the same horizontal spacing. The alternative records the top and bottom occupied positions at each depth, shifts each subsequent sibling down only enough to clear prior branches at shared depths, and centres parents between the first and last input. It preserves sibling order and can reuse space where branches end at different depths.
+
+| Operators | Current height | Simulated height | Longest vertical segment before | After |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 1,196 | 856 | 816 | 544 |
+| 107 | 4,868 | 2,063 | 3,406 | 1,301 |
+| 208 | 10,716 | 4,673 | 5,790 | 2,006 |
+
+These are rounded layout units at 100% zoom. This evaluation did not change the renderer. A compact mode should keep the existing layout as a comparison, check node and connector clearance, preserve selection during folds, and benchmark deep trees for memory use. Equally deep, wide branches have less room to share rows.
+
 ## Interpretation and limits
 
 The 10,000-node analysis stage took the most time. The app runs analysis and layout outside the dispatcher. Rendering checks all node and connector bounds, draws only visible elements and groups very small nodes into screen cells. The minimap caches its drawing across viewport changes. Row widths are quantised to share frozen pens.

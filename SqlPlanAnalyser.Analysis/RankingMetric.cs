@@ -9,6 +9,8 @@ public sealed class RankingMetric
         Create("Reported CPU (ms)", r => r.Timing.Cpu.ReportedMs),
         Create("Reported elapsed (ms)", r => r.Timing.Elapsed.ReportedMs)
     ];
+    public static RankingMetric EstimatedCost { get; } = Create("Estimated subtree cost", r => r.EstimatedCost);
+
     public static IReadOnlyList<RankingMetric> TimeScopes { get; } =
     [
         TimePair("Operator time · self", t => t.SelfMs),
@@ -67,9 +69,7 @@ public sealed class RankingMetric
         Create("CPU skew (×)", r => r.Resources.CpuSkew),
         Create("Elapsed skew (×)", r => r.Resources.ElapsedSkew),
         Create("Estimated rows", r => r.Resources.EstimatedRows),
-        Create("Estimated subtree cost", r => r.Operator.EstimatedSubtreeCost is double cost && cost >= 0 && double.IsFinite(cost)
-            ? Metric<double>.Estimated(cost, "RelOp/@EstimatedTotalSubtreeCost")
-            : Metric<double>.Unavailable("EstimatedTotalSubtreeCost", "No valid estimated subtree cost."))
+        EstimatedCost
     ];
 
     public IReadOnlyList<RankedOperator> Rank(IEnumerable<OperatorAnalysis> rows, bool availableOnly = false)

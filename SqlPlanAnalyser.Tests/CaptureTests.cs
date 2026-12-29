@@ -79,6 +79,8 @@ public class CaptureTests
         using var input = typeof(CaptureTests).Assembly.GetManifestResourceStream(name + ".sqlplan");
         Assert.NotNull(input);
         var plan = await ShowPlanParser.ParseAsync(input);
+        var coverage = new PlanCoverage(plan.Statements);
+        Assert.Equal(name.EndsWith("_Estimated", StringComparison.Ordinal), coverage.EstimatedOnly);
         Assert.Equal(build, plan.Build);
         Assert.Equal(statements, plan.Statements.Count);
         var ops = plan.Statements.SelectMany(s => s.Operators).ToArray();

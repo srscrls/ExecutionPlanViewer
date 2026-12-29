@@ -16,7 +16,7 @@ The [resource metrics](METRICS.md) include statement CPU shares, row estimation 
 
 ## 4. Desktop exploration
 
-The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit, detail levels, interactive minimap, manual and automatic subtree collapse and optional row-weighted connectors. [Performance profiling](PERFORMANCE.md) covers saved plans and a synthetic stress case. Next, measure allocation costs during analysis and dispatcher time during grid refresh.
+The ranked list, grid and graphical plan share selection. The renderer supports horizontal and vertical layouts, flow arrows, metric colours, timing labels, culling, pan, zoom, fit, detail levels, interactive minimap, manual and automatic subtree collapse and optional row-weighted connectors. [Performance profiling](PERFORMANCE.md) covers saved plans and a synthetic stress case. Evaluate an optional compact layout using the [placement simulation](PERFORMANCE.md#horizontal-layout-feasibility). Next, measure allocation costs during analysis and dispatcher time during grid refresh.
 
 The collapsible Properties panel includes statement waits, timing coverage and runtime details. Statement timings compares statements across all batches. The lower panel shows highlighted SQL with optional local procedure sources. A separate XML window follows selection. Extend structured Properties coverage before retiring XML. Scans, seeks and explicit joins have conservative SQL links. Validate additional query shapes before extending navigation to more operators.
 

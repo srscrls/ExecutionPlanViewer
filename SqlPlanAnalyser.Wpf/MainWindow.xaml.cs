@@ -14,7 +14,7 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel model)
     {
         InitializeComponent();
-        ConfigureColumns();
+        ConfigureColumns(model);
         var colouring = new SqlColourizer();
         SqlEditor.TextArea.TextView.LineTransformers.Add(colouring);
         void FollowCard(PlanOperator op)
@@ -71,7 +71,7 @@ public partial class MainWindow : Window
             }
             if (args.PropertyName == nameof(model.Findings)) Graph.SetFindings(model.Findings);
             if (args.PropertyName == nameof(model.AllRows)) Graph.SetWeights(model.AllRows);
-            if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.RankBy.DisplayName);
+            if (args.PropertyName == nameof(model.Ranking)) Graph.SetMetrics(model.Ranking, model.ActiveMetric.DisplayName);
             if (args.PropertyName == nameof(model.SelectedRow))
             {
                 Graph.Select(model.SelectedRow?.Operator);
@@ -199,7 +199,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ConfigureColumns()
+    private void ConfigureColumns(MainViewModel model)
     {
         var groups = new Dictionary<string, MenuItem>();
         var choices = new List<(MenuItem Toggle, string Group)>();
@@ -218,8 +218,17 @@ public partial class MainWindow : Window
             {
                 Header = column.Header, IsCheckable = true, IsChecked = true, StaysOpenOnClick = true
             };
-            toggle.Checked += (_, _) => column.Visibility = Visibility.Visible;
-            toggle.Unchecked += (_, _) => column.Visibility = Visibility.Collapsed;
+            void UpdateVisibility()
+            {
+                var show = model.EstimatedOnly ? column == CostColumn : toggle.IsChecked;
+                column.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            }
+            toggle.Checked += (_, _) => UpdateVisibility();
+            toggle.Unchecked += (_, _) => UpdateVisibility();
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(model.EstimatedOnly)) UpdateVisibility();
+            };
             choices.Add((toggle, group));
             menu.Items.Add(toggle);
         }

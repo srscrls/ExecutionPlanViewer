@@ -10,6 +10,10 @@ Statement rows sum the fields of their own QueryPlan elements. An XML Batch can 
 
 The statement details in Properties list query-level waits separately, sorted by WaitTimeMs. Operator time displays self CPU and elapsed time. Aggregated time uses supported subtree metrics. Raw counters display the original reported intervals. If either selected scope value is unavailable, the cards independently display the corresponding raw measurement when present, labelled Raw. That fallback affects presentation only. Missing counters remain unavailable, measured zeroes remain zero, and multiple worker intervals never become a scalar fallback. The larger available duration sets the display order and colour. This comparison is a navigation aid. It never adds CPU to elapsed time. Avoid summing these across operators. Statement details group unavailable self CPU reasons so a single failed serial coverage check is visible even when it affects many nodes.
 
+## Display defaults for missing instrumentation
+
+Coverage is assessed for each query object using operator counters, query times, waits, spills and positive granted or used memory or an excessive grant warning. Grant fields set to zero alone do not establish execution. A missing operator record within an actual query is common in the saved Compute Scalar examples. For CPU and elapsed independently, the UI shows `0 ms*` only when no counter for that field exists on any thread of the operator. The underlying metric remains unavailable. Attribution failures with recorded timing retain their own explanation. No default is applied to estimates, per-execution averages or statement totals.
+
 ## Evidence and scope
 
 The SSMS 22 ShowPlanXML schema (2004/07/showplan/showplanxml.xsd, QueryPlanType) defines an optional boolean ExclusiveProfileTimeActive. When true, both ActualCPUms and ActualElapsedms refer to time inside the iterator itself. The parser keeps this flag on each query, including separate queries inside a cursor. It preserves false and unknown separately. The flag supplies scope, never a missing measurement.
