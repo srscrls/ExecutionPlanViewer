@@ -24,8 +24,11 @@ public sealed class PlanGraph : FrameworkElement
     private bool fitted = true;
     private Point pressed, last;
     private bool dragging;
+    private bool doubleClick;
+    private bool lastClickFolded;
 
     public event Action<PlanOperator>? NodeClicked;
+    public event Action<PlanOperator>? SqlRequested;
     public event Action<PlanOperator>? FoldRequested;
     public event Action<PlanRect>? ViewportChanged;
     public event Action<double>? ZoomChanged;
@@ -197,12 +200,7 @@ public sealed class PlanGraph : FrameworkElement
     {
         Focus();
         pressed = last = e.GetPosition(this);
-        if (e.ClickCount == 2 && NodeAt(pressed) is { } node && node.Operator.Children.Count > 0)
-        {
-            FoldRequested?.Invoke(node.Operator);
-            e.Handled = true;
-            return;
-        }
+        doubleClick = e.ClickCount == 2;
         dragging = false;
         CaptureMouse();
         e.Handled = true;
@@ -231,7 +229,7 @@ public sealed class PlanGraph : FrameworkElement
     {
         if (!IsMouseCaptured) return;
         ReleaseMouseCapture();
-        if (!dragging) SelectAt(e.GetPosition(this));
+        if (!dragging) SelectAt(e.GetPosition(this), doubleClick);
         e.Handled = true;
     }
 
@@ -242,9 +240,28 @@ public sealed class PlanGraph : FrameworkElement
         return graph?.HitTest(camera.WorldX(point.X), camera.WorldY(point.Y));
     }
 
-    public void SelectAt(Point point)
+    private const double CardScale = .4;
+
+    private static Rect FoldButton(PlanNode node) =>
+        new(node.Bounds.Right - 29, node.Bounds.Y + 4, 24, 24);
+
+    private bool OverFoldButton(PlanNode node, Point point) =>
+        camera.Scale >= CardScale && node.Operator.Children.Count > 0 &&
+        FoldButton(node).Contains(camera.WorldX(point.X), camera.WorldY(point.Y));
+
+    public void SelectAt(Point point, bool doubleClick = false)
     {
-        if (NodeAt(point) is { } node) NodeClicked?.Invoke(node.Operator);
+        // Folding can move a different card under the second click.
+        if (doubleClick && lastClickFolded) return;
+        lastClickFolded = false;
+        if (NodeAt(point) is not { } node) return;
+        if (OverFoldButton(node, point))
+        {
+            lastClickFolded = true;
+            if (!doubleClick) FoldRequested?.Invoke(node.Operator);
+        }
+        else if (doubleClick) SqlRequested?.Invoke(node.Operator);
+        else NodeClicked?.Invoke(node.Operator);
     }
 
     protected override void OnToolTipOpening(ToolTipEventArgs e)
@@ -252,6 +269,12 @@ public sealed class PlanGraph : FrameworkElement
         if (IsMouseCaptured || NodeAt(Mouse.GetPosition(this)) is not { } node)
         {
             e.Handled = true;
+            return;
+        }
+        if (OverFoldButton(node, Mouse.GetPosition(this)))
+        {
+            ToolTip = node.HiddenCount > 0 ? $"Expand {node.HiddenCount} hidden operators" : "Collapse inputs";
+            base.OnToolTipOpening(e);
             return;
         }
         var op = node.Operator;
@@ -274,8 +297,7 @@ public sealed class PlanGraph : FrameworkElement
         else ToolTip += "\nClick to clear filters and select this operator.";
         if (findings.TryGetValue(op, out var alerts))
             ToolTip += "\n" + string.Join("\n", alerts.Select(f => $"{f.Priority} · {f.Title}"));
-        if (op.Children.Count > 0)
-            ToolTip += node.HiddenCount > 0 ? $"\nDouble-click to expand {node.HiddenCount} hidden operators." : "\nDouble-click to collapse inputs.";
+        ToolTip += "\nDouble-click to open the SQL statement.";
         base.OnToolTipOpening(e);
     }
 
@@ -322,10 +344,11 @@ public sealed class PlanGraph : FrameworkElement
             var heat = RankHeatConverter.Colour(rank?.RelativeValue);
             if (rank == null) dc.PushOpacity(.32);
             var alerts = findings.GetValueOrDefault(node.Operator);
+            bool showFold = scale >= CardScale && node.Operator.Children.Count > 0;
             var pen = node.Operator == selected ? highlight : outline;
             if (node.HiddenCount > 0)
                 dc.DrawRoundedRectangle(Muted, null, new Rect(b.X + 6, b.Y + 6, b.Width, b.Height), 8, 8);
-            if (scale < .4)
+            if (scale < CardScale)
             {
                 dc.DrawRectangle(heat, node.Operator == selected ? highlight : null, rect);
             }
@@ -337,7 +360,7 @@ public sealed class PlanGraph : FrameworkElement
                 bool compact = scale < .78;
                 var prefix = node.HiddenCount == 0 ? "" : $"+{node.HiddenCount}  ";
                 Label(dc, $"{prefix}#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
-                    compact ? 20 : 14, Ink, true, dpi, b.Width - (alerts == null ? 26 : 70));
+                    compact ? 20 : 14, Ink, true, dpi, b.Width - (alerts == null ? 26 : 70) - (showFold ? 28 : 0));
                 if (!compact)
                     Label(dc, node.Operator.Table ?? node.Operator.Logical ?? "", x, b.Y + 26, 12, Muted, false, dpi);
                 if (rank is { Row.HasRuntime: false })
@@ -357,6 +380,14 @@ public sealed class PlanGraph : FrameworkElement
                 }
             }
             if (rank == null) dc.Pop();
+            if (showFold)
+            {
+                var button = FoldButton(node);
+                dc.DrawRoundedRectangle(Muted, null, button, 5, 5);
+                dc.DrawRectangle(Brushes.White, null, new Rect(button.X + 5, button.Y + 11, 14, 2));
+                if (node.HiddenCount > 0)
+                    dc.DrawRectangle(Brushes.White, null, new Rect(button.X + 11, button.Y + 5, 2, 14));
+            }
             if (alerts != null)
             {
                 var brush = alerts[0].Priority switch
@@ -365,9 +396,9 @@ public sealed class PlanGraph : FrameworkElement
                     FindingPriority.Review => Brushes.DarkGoldenrod,
                     _ => Brushes.SteelBlue
                 };
-                var right = rect.Right - 6;
+                var right = rect.Right - 6 - (showFold ? 28 : 0);
                 dc.DrawRoundedRectangle(brush, null, new Rect(right - 40, b.Y + 5, 40, 20), 6, 6);
-                if (scale >= .4)
+                if (scale >= CardScale)
                     Label(dc, $"! {alerts.Length}", right - 34, b.Y + 6, 14, Brushes.White, true, dpi, 33);
             }
         }

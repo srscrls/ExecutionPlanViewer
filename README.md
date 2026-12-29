@@ -46,10 +46,10 @@ For actual statements, `0 ms*` indicates an unrecorded CPU or elapsed counter. T
 
 Open [SourceLinks.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SourceLinks.sqlplan). Choose **Operator statistics** to toggle the resizable lower grid. **SQL statement** opens a separate, resizable window that can stay open alongside the plan. The SQL window shows the selected table, alias and available ShowPlan predicate separately from the captured SQL. Hover for the full expression. If the captured source ends early, use **Load SQL** or **Paste SQL** to supply the matching procedure.
 
-1. With **Follow SQL** checked, click the clustered index seek in the graph or ranking. The SQL editor selects the table under alias `a`. **Column** selects `a.Code` and **Locate** returns to the table.
+1. Double-click the clustered index seek in the graph or ranking. The SQL editor selects the table under alias `a`. **Column** selects `a.Code` and **Locate** returns to the table.
 2. Click the hash join to select the matching condition `b.ParentId = a.Id`. SQL links use the written table names and aliases, independently of the order of physical inputs.
 3. Open **Plan XML**. The full document is formatted on demand in a separate window. Selecting another card moves to the matching RelOp. Switch statements to see the other node 0. When there is no selected operator, the view follows the statement. Press **Plan XML** again to bring the existing window forward.
-4. Clear **Follow SQL** to prevent card clicks from opening or activating the SQL window. An open window still tracks selection.
+4. Single-click a different operator to inspect Properties. An open SQL window tracks selection without taking focus. Close it and check that single-clicking leaves it closed.
 
 AvalonEdit displays read-only text. [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) (MIT) parses SQL locally for token colours and source ranges. A scan or seek can link to a unique named table. The index name itself often does not appear in SQL. **Column** requires one identified predicate column with one matching reference in WHERE or ON. Join navigation looks for one explicit ON condition with qualified references from both physical inputs. Green highlights identify SELECT expressions referencing a join output by table alias and column. When aliases repeat, the viewer prefers SELECT scopes matching the most distinct outputs and keeps ties. Unqualified uses of those columns in the same scope appear in blue as possible matches. Use **Previous** and **Next** to step through them in source order.
 
@@ -57,7 +57,7 @@ SQL links are best-effort. Optimisation can reorder or eliminate joins, expand v
 
 ### Attach a local procedure when SQL is truncated
 
-With **Follow SQL** enabled, click a scan or seek to select the matching table. Yellow highlights mark matching parameter comparisons in WHERE or ON. For example, a range on a timestamp can highlight both bounds. When several branches reuse an alias, the viewer looks for one SELECT containing all supported comparisons on that alias. It checks the column, operator and parameter together. Possible matches are highlighted in blue. Use **Previous** and **Next** to cycle through them. When no branch matches every parameter comparison, blue table references indicate object and alias matches only. Expressions introduced by optimisation may only appear in the ShowPlan hint.
+Double-click a scan or seek to select the matching table. Yellow highlights mark matching parameter comparisons in WHERE or ON. For example, a range on a timestamp can highlight both bounds. When several branches reuse an alias, the viewer looks for one SELECT containing all supported comparisons on that alias. It checks the column, operator and parameter together. Possible matches are highlighted in blue. Use **Previous** and **Next** to cycle through them. When no branch matches every parameter comparison, blue table references indicate object and alias matches only. Expressions introduced by optimisation may only appear in the ShowPlan hint.
 
 In **SQL statement**, choose **Load SQL** for a .sql file or **Paste SQL** for clipboard text. Use the version that produced the plan. The application parses the source locally and never executes it. The script remains attached to the current plan in memory until you choose **Detach**, replace it or open another plan.
 
@@ -94,7 +94,7 @@ The graph above the grid shows the entire selected statement. Arrows point from 
 ## Explore large plans
 
 - **Plan overview** shows the current layout, a blue viewport, a dot for the selection and orange collapsed branches. Click a destination to centre it, or drag the viewport. Clicking a fitted plan zooms in when necessary.
-- Double-click a parent or use **Collapse** and **Expand** on the selected operator. A stacked card with a + count represents hidden descendants. The grid and ranking still include them. Selecting a hidden operator reopens its path. **Expand all** also turns off automatic collapse.
+- Click the **−** or **+** button at the top right of a parent card to collapse or expand its inputs. At overview zoom, select the operator and use **Collapse** or **Expand** on the toolbar. Double-clicking the card body opens SQL. A stacked card with a + count represents hidden descendants. The grid and ranking still include them. Selecting a hidden operator reopens its path. **Expand all** also turns off automatic collapse.
 - **Auto-collapse** is optional. On activation, statement changes and ranking metric changes, it folds branches where every operator is below 5% of the statement maximum. Unknown values, warnings and the selection protect paths. Zero maxima do not trigger folding. Filtering does not change the threshold. Manual folds persist within a statement. This is a visual aid, not a performance diagnosis.
 - **Row widths** scales input lines by actual rows returned, using 1 + log10(1 + rows) up to a width of 9. Zero is thin and missing counts are dashed. Shared junctions have a neutral width. Global overviews simplify lines. No estimated row count substitutes for a missing actual count.
 

@@ -3,8 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SqlPlanAnalyser.Analysis;
-using SqlPlanAnalyser.Core;
-using SqlPlanAnalyser.Visualisation;
 
 namespace SqlPlanAnalyser.Wpf;
 
@@ -14,18 +12,20 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureColumns(model);
-        void FollowCard(PlanOperator op)
+        Graph.NodeClicked += model.SelectNode;
+        Graph.SqlRequested += op =>
         {
             model.SelectNode(op);
-            if (FollowSql.IsChecked == true && SqlNavigation.Supports(op))
-                ShowSql();
-        }
-        Graph.NodeClicked += FollowCard;
-        RankList.PreviewMouseLeftButtonUp += (_, args) =>
+            ShowSql();
+        };
+        RankList.PreviewMouseDoubleClick += (_, args) =>
         {
-            if (args.OriginalSource is DependencyObject source &&
-                ItemsControl.ContainerFromElement(RankList, source) is ListBoxItem { DataContext: RankedOperator entry })
-                FollowCard(entry.Row.Operator);
+            if (args.ChangedButton != MouseButton.Left || args.OriginalSource is not DependencyObject source ||
+                ItemsControl.ContainerFromElement(RankList, source) is not ListBoxItem { DataContext: RankedOperator entry })
+                return;
+            model.SelectNode(entry.Row.Operator);
+            ShowSql();
+            args.Handled = true;
         };
         Graph.FoldRequested += op =>
         {

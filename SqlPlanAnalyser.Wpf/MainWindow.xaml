@@ -228,7 +228,7 @@
              VirtualizingPanel.VirtualizationMode="Recycling" BorderBrush="#CBD6E0" IsSynchronizedWithCurrentItem="False">
      <ListBox.ItemTemplate>
       <DataTemplate>
-       <Border Margin="0,3" BorderThickness="6,0,0,0" CornerRadius="3"
+       <Border Margin="0,3" ToolTip="Double-click to open the SQL statement" BorderThickness="6,0,0,0" CornerRadius="3"
                BorderBrush="{Binding RelativeValue, Converter={StaticResource RankHeat}}">
        <Grid Margin="6,4">
         <Grid.ColumnDefinitions>
@@ -293,13 +293,11 @@
       <ToggleButton x:Name="RankingToggle" Content="Ranking" IsChecked="True" Click="ToggleRanking"
                     ToolTip="Show or hide the ranking panel and minimap" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="StatisticsToggle" Content="Operator statistics" Click="ToggleSource" Padding="8,3" Margin="0,0,6,0"/>
-      <Button x:Name="SqlToggle" Content="SQL statement…" Click="OpenSql" Padding="8,3" Margin="0,0,6,0"/>
+      <Button x:Name="SqlToggle" Content="SQL statement…" Click="OpenSql" ToolTip="Open SQL for the selection or double-click an operator card" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="PropertiesToggle" Content="Properties" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="FindingsToggle" Content="{Binding Findings.Count, StringFormat=Findings ({0})}"
                     Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <Button x:Name="XmlButton" Content="Plan XML…" Click="OpenXml" ToolTip="Open the full plan in a separate window"/>
-      <CheckBox x:Name="FollowSql" Content="Follow SQL" IsChecked="True" VerticalAlignment="Center"
-                ToolTip="Open the SQL window when clicking a scan, seek or join card" Margin="3,0,9,0"/>
       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
       <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
