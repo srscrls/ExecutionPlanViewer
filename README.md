@@ -70,6 +70,7 @@ Choose **Findings** above the graph to see prioritised checks for cardinality er
 ## Explore a statement
 
 - **Properties** and **Findings** toggle the right panel. Selecting the other button switches content. Both panels start closed.
+- Diagram timing cards always show CPU and elapsed time on separate rows, even when the values match. Green **R** means directly reported, blue **D** derived and amber **E** estimated. The badge describes reliability, while the stripe indicates relative expense.
 - Cards show **Raw CPU** or **Raw elapsed** when the selected scope is unavailable but SQL Server recorded a scalar value. These fallback values can include input work and do not contribute to ranking, colour or automatic folding. Choose **Raw counters · reported** to rank by the original counters.
 - **Rank and colour by** shows CPU and elapsed together. **Operator time · self** ranks only work attributed to the operator. **Aggregated time · subtree** ranks each branch including its inputs. **Raw counters · reported** shows original counters, which can include child work. Subtree rank and colour compare CPU against the largest matching subtree CPU. The other time modes use the larger available duration. The grid retains self times. Toggle **Ranking** above the graph to collapse or restore the sidebar and minimap. Equal values share a rank and retain plan order. A dash in the rank column means the metric is unavailable. **Ranked only** hides these entries while keeping measured zeroes.
 - **Ctrl+F** focuses Search. Enter `scan items` in the Actual fixture to match the operator and table together, or `#1` to match an exact node ID. Terms are case-insensitive and can match physical and logical names, database, schema, table, index and output columns.
@@ -87,6 +88,7 @@ The graph above the grid shows the entire selected statement. Arrows point from 
 - Drag anywhere on the graph to pan. Roll the mouse wheel to zoom around the pointer or use **−** and **+** to zoom around the centre. **Fit** restores the overview and keeps it fitted when resizing. **Locate** centres the selected operator at 100%.
 - Select a node, list entry or grid row to highlight the same operator in all three views. A blue outline marks the selection. Filtered operators stay dimmed for context. Clicking one clears filters and selects it. Node identity is independent of the displayed ID.
 - **Properties** and **Findings** toggle the right panel. Selecting the other button switches content. Both panels start closed.
+- Diagram timing cards always show CPU and elapsed time on separate rows, even when the values match. Green **R** means directly reported, blue **D** derived and amber **E** estimated. The badge describes reliability, while the stripe indicates relative expense.
 - Cards show **Raw CPU** or **Raw elapsed** when the selected scope is unavailable but SQL Server recorded a scalar value. These fallback values can include input work and do not contribute to ranking, colour or automatic folding. Choose **Raw counters · reported** to rank by the original counters.
 - **Rank and colour by** controls both the list and the graph. The stripe on each ranking card matches the graph. Colours show the metric relative to the largest matching value, with bands starting at 0% (teal), 20% (green), 40% (yellow), 60% (orange) and 80% (red). Changing a filter can rescale these colours. Grey means unavailable. High values alone do not imply an inefficient operator. Hover for the metric source or unavailable reason. Estimated statements use the largest matching estimated subtree cost as their colour maximum.
 - Zoom in for operator and object names, both durations and their reliability codes. At low zoom, colour blocks replace text. Below 3%, nearby nodes share a three-pixel cell. The selected operator takes priority, then the highest ranked node. Zoom in to distinguish individual nodes.
@@ -104,4 +106,18 @@ See [profiling results and instructions](PERFORMANCE.md) for large plan measurem
 
 The parser reads a complete XML tree in memory. Operator XML preserves the source elements and attributes with regenerated formatting. Typed fields cover common ShowPlan structures and the first local Object. Consult XML for other details. See [capture validation](VALIDATION.md) for tested SQL Server builds and [timing semantics](TIMING.md) for interpretation limits.
 
-Core holds the data model. ShowPlan reads XML. Wpf provides the MVVM interface and one DrawingVisual for the plan. Analysis provides serial, batch, mixed-mode and parallel metrics with provenance and unavailable reasons. Visualisation handles layout, bounds, viewport transforms, hit testing and culling without WPF. The renderer checks node and line bounds on each redraw and only draws those intersecting the padded viewport. Infrastructure owns the Windows picker, file access and SqlClient for future connections. The WPF startup code injects IPlanPicker, IPlanSource and ISqlSource defined in Core. The explicit Microsoft.Bcl.Cryptography reference overrides a transitive version flagged by NuGet (NU1903).
+## Finding your way around the solution
+
+Folders group related files. Public namespaces stay at project level.
+
+| Project | Where to start |
+| --- | --- |
+| Core | `Plans` contains the tree and statements, `Runtime` the reported counters, `Evidence` the diagnostic inputs and `Contracts` the external resource interfaces. |
+| ShowPlan | `ShowPlanParser` maps SQL Server XML to Core models. `ShowPlanXml` handles XML reader settings and formatting. Keeping this project separate lets other consumers use Core without depending on the ShowPlan format. |
+| Analysis | `Timing` interprets counters, `Metrics` calculates resource statistics, `Exploration` ranks and filters operators, `Statements` summarises queries and `Diagnostics` evaluates findings. |
+| Visualisation | `Layout` handles geometry, visibility and folding. `Sql` matches source text. `Properties` prepares operator details. These features run without WPF. |
+| Wpf | Start with App, MainWindow and MainViewModel. `Graph` renders the plan and minimap. `Statements`, `Properties`, `Sql` and `Diagnostics` contain related views. `Controls` and `Converters` hold shared UI code. |
+| Infrastructure | Implements the Core contracts for file access and Windows dialogs. App wires up the implementations. SqlClient is reserved for future connections. |
+| Tests | Tests are grouped by project. Shared sanitised plans live in `Fixtures`. |
+
+The explicit Microsoft.Bcl.Cryptography reference overrides a transitive version flagged by NuGet (NU1903).

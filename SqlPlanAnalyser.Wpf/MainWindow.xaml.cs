@@ -12,10 +12,33 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureColumns(model);
-        Graph.NodeClicked += model.SelectNode;
-        Graph.SqlRequested += op =>
+        // A refresh can restore selection several times before WPF lays out the new list.
+        // Coalesce those changes and let an explicit diagram click override a pending reset.
+        DispatcherOperation? pendingScroll = null;
+        bool startAtTop = false;
+        void QueueScroll()
+        {
+            if (pendingScroll?.Status == DispatcherOperationStatus.Pending) return;
+            pendingScroll = Dispatcher.InvokeAsync(() =>
+            {
+                var card = startAtTop ? model.Ranking.FirstOrDefault() : model.SelectedRank;
+                startAtTop = false;
+                if (model.SelectedRow is { } row) OperatorGrid.ScrollIntoView(row);
+                if (card != null) RankList.ScrollIntoView(card);
+            }, DispatcherPriority.Loaded);
+        }
+
+        void NavigateToOperator(SqlPlanAnalyser.Core.PlanOperator op)
         {
             model.SelectNode(op);
+            startAtTop = false;
+            QueueScroll();
+        }
+
+        Graph.NodeClicked += NavigateToOperator;
+        Graph.SqlRequested += op =>
+        {
+            NavigateToOperator(op);
             ShowSql();
         };
         RankList.PreviewMouseDoubleClick += (_, args) =>
@@ -69,12 +92,12 @@ public partial class MainWindow : Window
                 Graph.Select(model.SelectedRow?.Operator);
                 Minimap.Select(model.SelectedRow?.Operator);
             }
-            if (args.PropertyName == nameof(model.SelectedRank))
-                Dispatcher.InvokeAsync(() =>
-                {
-                    if (model.SelectedRow is { } row) OperatorGrid.ScrollIntoView(row);
-                    if (model.SelectedRank is { } rank) RankList.ScrollIntoView(rank);
-                }, DispatcherPriority.Loaded);
+            if (args.PropertyName is nameof(model.AllRows) or nameof(model.RankBy) or nameof(model.OrderByNodeId))
+            {
+                startAtTop = true;
+                QueueScroll();
+            }
+            if (args.PropertyName == nameof(model.SelectedRank)) QueueScroll();
         };
         DataContext = model;
     }

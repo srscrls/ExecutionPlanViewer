@@ -137,6 +137,17 @@ public class PartialTimingTests
         Assert.Null((await Analyse(Tree(seek), estimate: false))[0].Timing.Cpu.SelfMs.Value);
     }
 
+    [Fact]
+    public async Task EqualDisplayValuesRetainIndependentRawFallbacks()
+    {
+        var rows = await Analyse(Node(0, "Filter", 10, 10, Node(1, "Index Scan", 0, 11)));
+        var self = RankingMetric.TimeScopes[0].Rank(rows);
+        var parent = self.Single(r => r.Row == rows[0]);
+        Assert.Equal(parent.DisplayCpu!.Value, parent.DisplayElapsed!.Value);
+        Assert.False(parent.RawCpu);
+        Assert.True(parent.RawElapsed);
+    }
+
     private static string Node(int id, string name, long? cpu, long elapsed, string children = "", int calls = 1)
     {
         var record = cpu == null ? "" : $"""

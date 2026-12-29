@@ -127,15 +127,15 @@
     </DataTrigger>
     <DataTrigger Binding="{Binding Reliability}" Value="DirectlyReported">
      <Setter TargetName="Code" Property="Text" Value="R"/>
-     <Setter TargetName="Badge" Property="Background" Value="#D1F4E6"/>
+     <Setter TargetName="Badge" Property="Background" Value="{x:Static local:ReliabilityPalette.Reported}"/>
     </DataTrigger>
     <DataTrigger Binding="{Binding Reliability}" Value="Derived">
      <Setter TargetName="Code" Property="Text" Value="D"/>
-     <Setter TargetName="Badge" Property="Background" Value="#D4E8FF"/>
+     <Setter TargetName="Badge" Property="Background" Value="{x:Static local:ReliabilityPalette.Derived}"/>
     </DataTrigger>
     <DataTrigger Binding="{Binding Reliability}" Value="Estimated">
      <Setter TargetName="Code" Property="Text" Value="E"/>
-     <Setter TargetName="Badge" Property="Background" Value="#FFE6B2"/>
+     <Setter TargetName="Badge" Property="Background" Value="{x:Static local:ReliabilityPalette.Estimated}"/>
     </DataTrigger>
    </DataTemplate.Triggers>
   </DataTemplate>

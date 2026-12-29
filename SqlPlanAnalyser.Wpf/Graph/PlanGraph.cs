@@ -116,16 +116,9 @@ public sealed class PlanGraph : FrameworkElement
         InvalidateVisual();
     }
 
-    private static string Time(string label, Metric<long>? metric)
+    private static string Time(Metric<long>? metric)
     {
-        var mark = metric?.Reliability switch
-        {
-            MetricReliability.DirectlyReported => " R",
-            MetricReliability.Derived => " D",
-            MetricReliability.Estimated => " E",
-            _ => ""
-        };
-        return $"{label}   {(metric?.IsLowerBound == true ? "≥ " : metric?.IsUpperBound == true ? "≤ " : "")}{DurationConverter.Format(metric?.Value)}{mark}";
+        return $"{(metric?.IsLowerBound == true ? "≥ " : metric?.IsUpperBound == true ? "≤ " : "")}{DurationConverter.Format(metric?.Value)}";
     }
 
     public void Select(PlanOperator? op)
@@ -291,8 +284,8 @@ public sealed class PlanGraph : FrameworkElement
                 ToolTip += "\n0 ms* means no recorded time. Excluded from ranking.";
             if (rank.RawCpu || rank.RawElapsed)
                 ToolTip += "\nRaw values may include inputs. They do not affect this ranking.";
-            ToolTip += $"\n{Time("CPU", cpu)} · {cpu.UnavailableReason ?? cpu.Provenance}";
-            ToolTip += $"\n{Time("Elapsed", elapsed)} · {elapsed.UnavailableReason ?? elapsed.Provenance}";
+            ToolTip += $"\nCPU   {Time(cpu)} ({cpu.Reliability}) · {cpu.UnavailableReason ?? cpu.Provenance}";
+            ToolTip += $"\nElapsed   {Time(elapsed)} ({elapsed.Reliability}) · {elapsed.UnavailableReason ?? elapsed.Provenance}";
         }
         else ToolTip += "\nClick to clear filters and select this operator.";
         if (findings.TryGetValue(op, out var alerts))
@@ -443,19 +436,36 @@ public sealed class PlanGraph : FrameworkElement
         double x, double y, double dpi)
     {
         var value = metric?.Value;
-        var text = placeholder ? $"{name}   0 ms*" : Time(name, metric);
-        var label = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            Regular, 12, Ink, dpi);
-        int start = name.Length + 3;
-        int count = text.Length - start;
-        var size = DurationConverter.FontSize(value);
-        label.SetFontWeight(DurationConverter.Weight(value), start, count);
-        label.SetFontSize(size, start, count);
-        // Preserve all units and the reliability suffix even on long hour values.
+        var (code, background) = metric?.Reliability switch
+        {
+            MetricReliability.DirectlyReported => ("R", ReliabilityPalette.Reported),
+            MetricReliability.Derived => ("D", ReliabilityPalette.Derived),
+            MetricReliability.Estimated => ("E", ReliabilityPalette.Estimated),
+            _ => ("", null)
+        };
         const double width = PlanLayout.NodeWidth - 26;
-        if (label.Width > width)
-            label.SetFontSize(size * (width - 1) / label.Width, start, count);
-        dc.DrawText(label, new Point(x, y));
+        var right = x + width;
+        if (background != null)
+        {
+            dc.DrawRoundedRectangle(background, null, new Rect(right - 21, y + 1, 21, 17), 4, 4);
+            Label(dc, code, right - 14, y + 2, 11, Ink, true, dpi, 14);
+            right -= 26;
+        }
+
+        var caption = new FormattedText(name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            Regular, 12, Muted, dpi);
+        var duration = new FormattedText(placeholder ? "0 ms*" : Time(metric),
+            CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Regular, DurationConverter.FontSize(value), Ink, dpi);
+        duration.SetFontWeight(DurationConverter.Weight(value));
+        var available = right - x - 5;
+        if (caption.Width + duration.Width > available)
+        {
+            var scale = available / (caption.Width + duration.Width);
+            caption.SetFontSize(12 * scale);
+            duration.SetFontSize(DurationConverter.FontSize(value) * scale);
+        }
+        dc.DrawText(caption, new Point(x, y + (19 - caption.Height) / 2));
+        dc.DrawText(duration, new Point(right - duration.Width, y + (19 - duration.Height) / 2));
     }
 
     private static void Label(DrawingContext dc, string text, double x, double y, double size, Brush brush,
