@@ -21,6 +21,7 @@ public sealed class PlanGraph : FrameworkElement
     private PlanLayout? graph;
     private PlanOperator? selected;
     private string metricName = "";
+    private string scopeLabel = "";
     private bool fitted = true;
     private Point pressed, last;
     private bool dragging;
@@ -112,6 +113,7 @@ public sealed class PlanGraph : FrameworkElement
     {
         matches.Clear();
         metricName = name;
+        scopeLabel = name[(name.LastIndexOf('·') + 1)..].Trim();
         foreach (var entry in ranking) matches.Add(entry.Row.Operator, entry);
         InvalidateVisual();
     }
@@ -272,11 +274,13 @@ public sealed class PlanGraph : FrameworkElement
         }
         var op = node.Operator;
         var rank = matches.GetValueOrDefault(op);
-        ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}";
+        var identity = $"#{op.NodeId}  {op.Physical}  {op.Table}";
+        if (!string.IsNullOrEmpty(op.Index)) identity += $"\nIndex: {op.Index}";
+        ToolTip = $"{identity}\n{metricName}";
         if (rank is { Row.HasRuntime: false })
         {
             var cost = rank.Row.EstimatedCost;
-            ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\nEstimated subtree cost   {cost.Value?.ToString("G6") ?? "—"}\n{cost.UnavailableReason ?? cost.Provenance}";
+            ToolTip = $"{identity}\nEstimated subtree cost   {cost.Value?.ToString("G6") ?? "—"}\n{cost.UnavailableReason ?? cost.Provenance}";
         }
         else if (rank is { Cpu: { } cpu, Elapsed: { } elapsed })
         {
@@ -351,25 +355,26 @@ public sealed class PlanGraph : FrameworkElement
                 dc.DrawRoundedRectangle(heat, null, new Rect(b.X + 5, b.Y + 6, 6, b.Height - 12), 3, 3);
                 var x = b.X + 18;
                 bool compact = scale < .78;
-                var prefix = node.HiddenCount == 0 ? "" : $"+{node.HiddenCount}  ";
-                Label(dc, $"{prefix}#{node.Operator.NodeId}  {node.Operator.Physical ?? "Unknown"}", x, b.Y + 7,
-                    compact ? 20 : 14, Ink, true, dpi, b.Width - (alerts == null ? 26 : 70) - (showFold ? 28 : 0));
-                if (!compact)
-                    Label(dc, node.Operator.Table ?? node.Operator.Logical ?? "", x, b.Y + 26, 12, Muted, false, dpi);
+                var header = $"#{node.Operator.NodeId}";
+                if (node.HiddenCount > 0) header += $"  +{node.HiddenCount}";
+                else if (rank is { Row.HasRuntime: true } && !compact)
+                    header += rank is { RawCpu: true, RawElapsed: true } ? "  ·  raw" : $"  ·  {scopeLabel}";
+                Label(dc, header, x, b.Y + 6, compact ? 16 : 13, Muted, true, dpi,
+                    b.Width - (alerts == null ? 26 : 70) - (showFold ? 28 : 0));
+                DrawOperatorName(dc, node, x, b.Y + 28, compact, dpi);
                 if (rank is { Row.HasRuntime: false })
                 {
-                    Label(dc, "Estimated subtree cost", x, b.Y + 44, 14, Muted, false, dpi);
-                    Label(dc, rank.Row.EstimatedCost.Value?.ToString("G6") ?? "—", x, b.Y + 65, 18, Ink, true, dpi);
+                    Label(dc, "Estimated subtree cost", x, b.Y + 63, 14, Muted, false, dpi);
+                    Label(dc, rank.Row.EstimatedCost.Value?.ToString("G6") ?? "—", x, b.Y + 80, 18, Ink, true, dpi);
                 }
                 else
                 {
-                    if (rank == null) Label(dc, "Filtered", x, b.Y + 43, 12, Muted, false, dpi);
+                    if (rank == null) Label(dc, "Filtered", x, b.Y + 68, 12, Muted, false, dpi);
                     else
                     {
-                        TimingLabel(dc, rank.CpuLabel, rank.DisplayCpu, rank.ShowCpuPlaceholder, x, b.Y + (compact ? 35 : 42), dpi);
-                        TimingLabel(dc, rank.ElapsedLabel, rank.DisplayElapsed, rank.ShowElapsedPlaceholder, x, b.Y + (compact ? 62 : 63), dpi);
+                        TimingLabel(dc, rank.CpuLabel, rank.DisplayCpu, rank.ShowCpuPlaceholder, x, b.Y + 63, dpi);
+                        TimingLabel(dc, rank.ElapsedLabel, rank.DisplayElapsed, rank.ShowElapsedPlaceholder, x, b.Y + 84, dpi);
                     }
-                    if (!compact) Label(dc, rank is { RawCpu: true, RawElapsed: true } ? "Reported · scope unavailable" : metricName, x, b.Y + 86, 12, Muted, false, dpi);
                 }
             }
             if (rank == null) dc.Pop();
@@ -430,6 +435,27 @@ public sealed class PlanGraph : FrameworkElement
         if (selected != null && layout.Find(selected) is { } target)
             dc.DrawEllipse(null, new Pen(Brushes.RoyalBlue, 2),
                 new Point(X(target.Bounds.CenterX), Y(target.Bounds.CenterY)), 5, 5);
+    }
+
+    private static void DrawOperatorName(DrawingContext dc, PlanNode node, double x, double y, bool compact, double dpi)
+    {
+        // The full width below the controls is available regardless of badges or fold state.
+        double width = node.Bounds.Right - x - 8;
+        double size = compact ? 18 : 14;
+        var title = new FormattedText(node.Operator.Physical ?? "Unknown", CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, Bold, size, Ink, dpi);
+        if (title.Width > width)
+            title.SetFontSize(Math.Max(12, size * (width - 1) / title.Width));
+        bool wrap = title.Width > width;
+        if (wrap)
+        {
+            title.MaxTextWidth = width;
+            title.MaxLineCount = 2;
+            title.Trimming = TextTrimming.CharacterEllipsis;
+        }
+        dc.DrawText(title, new Point(x, y));
+        if (!compact && !wrap)
+            Label(dc, node.Operator.Table ?? node.Operator.Logical ?? "", x, y + 18, 12, Muted, false, dpi);
     }
 
     private static void TimingLabel(DrawingContext dc, string name, Metric<long>? metric, bool placeholder,
