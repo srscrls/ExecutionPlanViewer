@@ -15,6 +15,8 @@ public sealed class PlanOperator
     public string? Database { get; init; }
     public string? Schema { get; init; }
     public string? Table { get; init; }
+    public string? Alias { get; init; }
+    public IReadOnlyList<string> PredicateColumns { get; init; } = [];
     public string? Index { get; init; }
     public double? EstimatedRows { get; init; }
     public double? EstimatedRowsRead { get; init; }

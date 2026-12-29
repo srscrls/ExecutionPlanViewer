@@ -2,6 +2,7 @@
 using System.Xml.Linq;
 using SqlPlanAnalyser.Analysis;
 using SqlPlanAnalyser.ShowPlan;
+using SqlPlanAnalyser.Visualisation;
 
 namespace SqlPlanAnalyser.Tests;
 
@@ -82,6 +83,20 @@ public class CaptureTests
         Assert.Equal(statements, plan.Statements.Count);
         var ops = plan.Statements.SelectMany(s => s.Operators).ToArray();
         Assert.Equal(nodes, ops.Length);
+        var formatted = plan.ReadXml!(default);
+        Assert.Equal(nodes, formatted.OperatorLines.Count);
+        Assert.Equal(statements, formatted.StatementLines.Count);
+        foreach (var statement in plan.Statements)
+        {
+            var navigation = new SqlNavigation(statement);
+            foreach (var op in statement.Operators)
+            {
+                var link = navigation.Locate(op);
+                Assert.InRange(link.Start + link.Length, 0, statement.Sql?.Length ?? 0);
+                Assert.InRange(link.ColumnStart + link.ColumnLength, 0, statement.Sql?.Length ?? 0);
+                Assert.True(formatted.OperatorLines[op] >= formatted.StatementLines[statement]);
+            }
+        }
         Assert.Equal(counters, ops.Sum(op => op.Counters.Count));
         input.Position = 0;
         var xml = XElement.Load(input);

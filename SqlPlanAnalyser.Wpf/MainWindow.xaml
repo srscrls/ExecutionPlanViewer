@@ -180,6 +180,8 @@
       </WrapPanel.Resources>
       <ToggleButton x:Name="RankingToggle" Content="Ranking" IsChecked="True" Click="ToggleRanking"
                     ToolTip="Show or hide the ranking panel and minimap" Padding="8,3" Margin="0,0,6,0"/>
+      <CheckBox x:Name="FollowSql" Content="Follow SQL" IsChecked="True" VerticalAlignment="Center"
+                ToolTip="Open the SQL tab when clicking a scan, seek or join card" Margin="3,0,9,0"/>
       <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
       <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
       <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
@@ -212,7 +214,9 @@
     </DockPanel>
     <GridSplitter Grid.Row="1" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
                   ResizeDirection="Rows" Background="Transparent"/>
-    <DockPanel Grid.Row="2">
+    <TabControl Grid.Row="2" x:Name="SourceTabs">
+     <TabItem Header="Operator statistics" Padding="10,4">
+    <DockPanel>
     <TextBlock DockPanel.Dock="Top" Margin="0,6,0,10" FontWeight="SemiBold" Text="{Binding ResultCount}"/>
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" FontSize="13"
                Text="R  Reported    D  Derived    E  Estimated    —  Unavailable    ·    Hover for the reason"/>
@@ -259,9 +263,31 @@
      </DataGrid.Columns>
     </DataGrid>
     </DockPanel>
+     </TabItem>
+     <TabItem Header="SQL statement" x:Name="SqlTab" Padding="10,4">
+      <DockPanel>
+       <DockPanel DockPanel.Dock="Top" Margin="6,3">
+        <Button DockPanel.Dock="Right" Content="Column" IsEnabled="{Binding SqlTarget.HasColumn}" Click="ShowColumn"
+                ToolTip="Locate a unique predicate column" Padding="7,2"/>
+        <Button DockPanel.Dock="Right" Content="Locate" Click="ShowSqlTarget" Padding="7,2" Margin="4,0"/>
+        <TextBlock Text="{Binding SqlTarget.Message}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding SqlTarget.Message}" FontSize="12"/>
+       </DockPanel>
+       <edit:TextEditor x:Name="SqlEditor" IsReadOnly="True" ShowLineNumbers="True" FontFamily="Consolas"
+                        FontSize="14" WordWrap="True" AutomationProperties.Name="Statement SQL"/>
+      </DockPanel>
+     </TabItem>
+     <TabItem Header="Plan XML" x:Name="PlanTab" Padding="10,4" IsSelected="{Binding ShowPlanXml, Mode=TwoWay}">
+      <DockPanel>
+       <TextBlock DockPanel.Dock="Top" Margin="6,4" Text="{Binding XmlStatus}" FontSize="12"/>
+       <edit:TextEditor x:Name="PlanEditor" IsReadOnly="True" ShowLineNumbers="True" SyntaxHighlighting="XML"
+                        FontFamily="Consolas" FontSize="13" AutomationProperties.Name="Full plan XML"/>
+      </DockPanel>
+     </TabItem>
+    </TabControl>
    </Grid>
    <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent"/>
-   <TabControl Grid.Column="4">
+   <TabControl x:Name="InspectorTabs" Grid.Column="4">
     <TabItem Header="Properties" Padding="7,6">
      <TextBox IsReadOnly="True" Text="{Binding Details, Mode=OneWay}" BorderThickness="0" Padding="10"
               VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>

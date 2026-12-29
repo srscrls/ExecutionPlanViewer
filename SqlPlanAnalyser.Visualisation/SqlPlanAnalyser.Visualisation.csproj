@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.154.0" />
     <ProjectReference Include="..\SqlPlanAnalyser.Core\SqlPlanAnalyser.Core.csproj" />
   </ItemGroup>
   <PropertyGroup>

@@ -32,6 +32,19 @@ The picker and timing window use the same document-wide statement numbers, start
 
 Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The sort reports 33 ms. Its profiling flag is absent, so the grid withholds self time. The leaf reports 10 ms. Properties preserves the individual worker records and shows the longest supported worker interval. Parallel CPU totals require complete worker evidence. Operator wall-clock time remains unavailable for parallel queries.
 
+## Follow a card into SQL or plan XML
+
+Open [SourceLinks.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SourceLinks.sqlplan). The lower panel has **Operator statistics**, **SQL statement** and **Plan XML** tabs.
+
+1. With **Follow SQL** checked, click the clustered index seek in the graph or ranking. The SQL editor selects the table under alias `a`. **Column** selects `a.Code` and **Locate** returns to the table.
+2. Click the hash join to select the matching condition `b.ParentId = a.Id`. SQL links use the written table names and aliases, independently of the order of physical inputs.
+3. Open **Plan XML**. The full document is formatted on demand. Selecting another card keeps this tab active and moves to the matching RelOp. Switch statements to see the other node 0. When there is no selected operator, the view follows the statement. The right-hand **XML** tab still displays just the selected subtree.
+4. Clear **Follow SQL** to keep the statistics grid open when clicking cards. If the SQL tab is already visible it still follows selection.
+
+AvalonEdit displays read-only text. [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) (MIT) parses SQL locally for token colours and source ranges. A scan or seek can link to a unique named table. The index name itself often does not appear in SQL. **Column** requires one identified predicate column with one matching reference in WHERE or ON. Join navigation looks for one explicit ON condition with qualified references from both physical inputs.
+
+SQL links are best-effort. Optimisation can reorder or eliminate joins, expand views and introduce extra operators. Missing text, ambiguous aliases, implicit joins, truncated SQL and unsupported syntax can prevent matching. A highlighted range is a candidate, not proof of a database binding. Plan XML navigation uses element identity and remains available independently of SQL parsing. Formatting can change whitespace and omit an XML declaration.
+
 ## Review automatic findings
 
 Choose **Findings** in the right panel to see prioritised checks for cardinality errors, excessive rows read, tempdb spills, implicit conversions, worker skew, costly lookups and spools, repeated loop inputs, residual filters, memory grants and possible missing indexes. Each entry shows its evidence and a suggested check. **Locate operator** reveals the affected node in the graph, grid and ranked list. Query-level warnings remain separate. Try the [six-finding example](SqlPlanAnalyser.Tests/Fixtures/Diagnostics.sqlplan) and see [diagnostic rules](DIAGNOSTICS.md) for thresholds and limitations.

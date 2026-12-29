@@ -45,6 +45,65 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     [ObservableProperty] private string details = "";
     [ObservableProperty] private bool showXml;
     [ObservableProperty] private string operatorXml = "";
+    private ExecutionPlan? plan;
+    [ObservableProperty] private bool showPlanXml;
+    [ObservableProperty] private PlanXml? fullXml;
+    [ObservableProperty] private string xmlStatus = "Open a plan to view its XML.";
+    [ObservableProperty] private SqlNavigation? navigation;
+    [ObservableProperty] private SqlLink sqlTarget = new("Open a plan to view SQL.");
+    public string SqlText => Statement?.Sql ?? "";
+
+    partial void OnShowPlanXmlChanged(bool value)
+    {
+        if (value && FullXml == null) LoadPlanXmlCommand.Execute(null);
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task LoadPlanXmlAsync(CancellationToken token)
+    {
+        var current = plan;
+        if (current?.ReadXml == null) return;
+        XmlStatus = "Formatting execution plan…";
+        try
+        {
+            var xml = await Task.Run(() => current.ReadXml(token), token);
+            if (token.IsCancellationRequested || !ReferenceEquals(current, plan)) return;
+            FullXml = xml;
+            XmlStatus = "Full plan · formatted XML";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A different plan was opened.
+        }
+        catch (Exception ex) when (ex is XmlException or InvalidDataException)
+        {
+            if (ReferenceEquals(current, plan)) XmlStatus = ex.Message;
+        }
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task IndexSqlAsync(PlanStatement? current, CancellationToken token)
+    {
+        Navigation = null;
+        OnPropertyChanged(nameof(SqlText));
+        if (current == null || string.IsNullOrWhiteSpace(current.Sql))
+        {
+            SqlTarget = new("No SQL text was supplied for this statement.");
+            return;
+        }
+        SqlTarget = new("Reading statement…");
+        try
+        {
+            var navigation = await Task.Run(() => new SqlNavigation(current, token), token);
+            if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
+            Navigation = navigation;
+            SqlTarget = navigation.Locate(SelectedRow?.Operator);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Only the currently selected statement needs source links.
+        }
+    }
 
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task OpenAsync(string? mode, CancellationToken token)
@@ -57,6 +116,10 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         {
             var plan = paste ? await source.LoadClipboardAsync(token) : await source.LoadAsync(path, token);
             token.ThrowIfCancellationRequested();
+            LoadPlanXmlCommand.Cancel();
+            this.plan = plan;
+            FullXml = null;
+            if (ShowPlanXml) LoadPlanXmlCommand.Execute(null);
             Statements = plan.Statements;
             Statement = Statements[0];
             Status = $"{Path.GetFileName(path)}   ·   {Statements.Count} statements   ·   Build {plan.Build ?? "unknown"}";
@@ -75,6 +138,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     {
         CheckFindingsCommand.Cancel();
         SelectedRow = null;
+        IndexSqlCommand.Execute(value);
         folding.Clear();
         AllRows = [];
         OnPropertyChanged(nameof(Summary));
@@ -250,6 +314,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         OnPropertyChanged(nameof(FoldLabel));
         ToggleSubtreeCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRank));
+        if (Navigation != null) SqlTarget = Navigation.Locate(value?.Operator);
         OperatorXml = "";
         Details = value == null ? "" : Describe(value);
         if (ShowXml) LoadXmlCommand.Execute(value?.Operator);

@@ -28,7 +28,8 @@ public static class ShowPlanParser
 
     private static async Task<ExecutionPlan> ReadAsync(XmlReader reader, CancellationToken token)
     {
-        var root = await XElement.LoadAsync(reader, LoadOptions.None, token).ConfigureAwait(false);
+        var document = await XDocument.LoadAsync(reader, LoadOptions.None, token).ConfigureAwait(false);
+        var root = document.Root ?? throw new InvalidDataException("Missing document root.");
         if (root.Name.LocalName != "ShowPlanXML")
             throw new InvalidDataException("Expected a SQL Server ShowPlanXML document.");
 
@@ -76,6 +77,7 @@ public static class ShowPlanParser
                     {
                         var op = ParseOperator(element, parent, query);
                         parent?.Children.Add(op);
+                        element.AddAnnotation(op);
                         operators.Add(op);
                         parent = op;
                     }
@@ -91,10 +93,38 @@ public static class ShowPlanParser
                     EarlyAbort = Attr(statement, "StatementOptmEarlyAbortReason"),
                     RetrievedFromCache = Flag(statement, "RetrievedFromCache")
                 });
+                statement.AddAnnotation(statements[^1]);
             }
         }
         if (statements.Count == 0) throw new InvalidDataException("No ShowPlan statements found.");
-        return new(Attr(root, "Version"), Attr(root, "Build"), statements);
+        return new(Attr(root, "Version"), Attr(root, "Build"), statements)
+        {
+            ReadXml = cancellation => FormatXml(document, cancellation)
+        };
+    }
+
+    // Index the formatted document in the same element order as the original tree.
+    // Annotations identify the exact occurrence even when batches reuse statement and node IDs.
+    private static PlanXml FormatXml(XDocument document, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var text = document.ToString();
+        var statements = new Dictionary<PlanStatement, int>(ReferenceEqualityComparer.Instance);
+        var operators = new Dictionary<PlanOperator, int>();
+        using var input = new StringReader(text);
+        using var reader = XmlReader.Create(input, Settings());
+        using var elements = document.Descendants().GetEnumerator();
+        while (reader.Read())
+        {
+            token.ThrowIfCancellationRequested();
+            if (reader.NodeType != XmlNodeType.Element) continue;
+            if (!elements.MoveNext() || elements.Current.Name.LocalName != reader.LocalName)
+                throw new InvalidDataException("Could not locate the formatted plan elements.");
+            int line = ((IXmlLineInfo)reader).LineNumber;
+            if (elements.Current.Annotation<PlanStatement>() is { } statement) statements.Add(statement, line);
+            if (elements.Current.Annotation<PlanOperator>() is { } op) operators.Add(op, line);
+        }
+        return new(text, statements, operators);
     }
 
     private static bool IsStatement(XElement e) => e.Name.LocalName.StartsWith("Stmt", StringComparison.Ordinal);
@@ -124,7 +154,12 @@ public static class ShowPlanParser
             Query = query, Parent = parent, NodeId = Int(node, "NodeId"),
             Physical = Attr(node, "PhysicalOp"), Logical = Attr(node, "LogicalOp"),
             Database = Attr(obj, "Database"), Schema = Attr(obj, "Schema"),
-            Table = Attr(obj, "Table"), Index = Attr(obj, "Index"),
+            Table = Attr(obj, "Table"), Index = Attr(obj, "Index"), Alias = Attr(obj, "Alias"),
+            PredicateColumns = local.Where(e => e.Name.LocalName == "ColumnReference" &&
+                    e.Ancestors().TakeWhile(a => a != node).Any(a => a.Name.LocalName is "RangeColumns" or "Predicate") &&
+                    (Attr(e, "Table") == null || Attr(e, "Table") == Attr(obj, "Table")) &&
+                    (Attr(e, "Alias") == null || Attr(e, "Alias") == Attr(obj, "Alias")))
+                .Select(e => Attr(e, "Column")).OfType<string>().Distinct().ToArray(),
             EstimatedRows = Number(node, "EstimateRows"),
             EstimatedRowsRead = Number(node, "EstimatedRowsRead"),
             EstimatedRebinds = Number(node, "EstimateRebinds"),

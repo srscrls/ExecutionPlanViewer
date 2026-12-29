@@ -38,6 +38,8 @@ dotnet test SqlPlanAnalyser.Tests -c Release -p:ValidateCaptures=true
 
 ## Timing checks on external fixtures
 
+The source navigation checks format all eight captures and verify operator and statement locations, including repeated IDs. SQL ranges are checked against statement length. The synthetic SourceLinks fixture tests the actual text selected for aliases, predicates and joins. Range checks alone cannot establish that an optimised operator matches a SQL reference.
+
 The diagnostic capture tests also check AdventureWorks actual plans. They group spill markers with their details into three findings for 2019 and two each for 2022 and 2025. Each file contains 23 query-level PlanAffectingConvert entries. Only 21 expressions identify implicit conversions. The tests check that these remain query-scoped.
 
 The opt-in suite also checks worker CPU and elapsed counters in the two PerformanceStudio fixtures. The adaptive join plan shows 840 ms summed CPU and a longest worker interval of 111 ms on batch scan node 5. The synthetic mixed plan shows 23 ms summed worker CPU at node 2, and 24 ms root self CPU only under explicit caller confirmation of inclusive row profiling. The default leaves root attribution unavailable. These checks validate arithmetic and scope handling on saved XML. They do not independently measure engine internals.

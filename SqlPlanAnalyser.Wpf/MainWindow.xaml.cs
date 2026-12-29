@@ -3,6 +3,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SqlPlanAnalyser.Analysis;
+using SqlPlanAnalyser.Core;
+using SqlPlanAnalyser.Visualisation;
+using ICSharpCode.AvalonEdit;
 
 namespace SqlPlanAnalyser.Wpf;
 
@@ -12,7 +15,26 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureColumns();
-        Graph.NodeClicked += model.SelectNode;
+        var colouring = new SqlColourizer();
+        SqlEditor.TextArea.TextView.LineTransformers.Add(colouring);
+        void FollowCard(PlanOperator op)
+        {
+            model.SelectNode(op);
+            if (FollowSql.IsChecked == true && !PlanTab.IsSelected && SqlNavigation.Supports(op))
+                SqlTab.IsSelected = true;
+            RevealSource();
+        }
+        Graph.NodeClicked += FollowCard;
+        RankList.PreviewMouseLeftButtonUp += (_, args) =>
+        {
+            if (args.OriginalSource is DependencyObject source &&
+                ItemsControl.ContainerFromElement(RankList, source) is ListBoxItem { DataContext: RankedOperator entry })
+                FollowCard(entry.Row.Operator);
+        };
+        SourceTabs.SelectionChanged += (_, args) =>
+        {
+            if (args.OriginalSource == SourceTabs) Dispatcher.InvokeAsync(RevealSource, DispatcherPriority.Loaded);
+        };
         Graph.FoldRequested += op =>
         {
             model.SelectNode(op);
@@ -55,6 +77,16 @@ public partial class MainWindow : Window
                 Graph.Select(model.SelectedRow?.Operator);
                 Minimap.Select(model.SelectedRow?.Operator);
             }
+            if (args.PropertyName == nameof(model.SqlText)) SqlEditor.Text = model.SqlText;
+            if (args.PropertyName == nameof(model.Navigation))
+            {
+                colouring.Tokens = model.Navigation?.Tokens ?? [];
+                SqlEditor.TextArea.TextView.Redraw();
+            }
+            if (args.PropertyName == nameof(model.FullXml)) PlanEditor.Text = model.FullXml?.Text ?? "";
+            if (args.PropertyName is nameof(model.FullXml) or nameof(model.SqlTarget) or nameof(model.SelectedRow)
+                or nameof(model.Statement))
+                RevealSource();
             if (args.PropertyName == nameof(model.OperatorXml)) XmlEditor.Text = model.OperatorXml;
             if (args.PropertyName == nameof(model.SelectedRank))
                 Dispatcher.InvokeAsync(() =>
@@ -64,6 +96,39 @@ public partial class MainWindow : Window
                 }, DispatcherPriority.Loaded);
         };
         DataContext = model;
+    }
+
+    private void RevealSource()
+    {
+        if (DataContext is not MainViewModel model) return;
+        if (SqlTab.IsSelected)
+        {
+            var link = model.SqlTarget;
+            SelectText(SqlEditor, link.Start, link.Length);
+        }
+        if (!PlanTab.IsSelected || model.FullXml is not { } xml) return;
+        int line = model.SelectedRow is { } row ? xml.OperatorLines.GetValueOrDefault(row.Operator)
+            : model.Statement != null ? xml.StatementLines.GetValueOrDefault(model.Statement) : 0;
+        if (line < 1 || line > PlanEditor.Document.LineCount) return;
+        var target = PlanEditor.Document.GetLineByNumber(line);
+        SelectText(PlanEditor, target.Offset, target.Length);
+    }
+
+    private static void SelectText(TextEditor editor, int start, int length)
+    {
+        if (start < 0 || length < 0 || start + length > editor.Document.TextLength) return;
+        editor.Select(start, length);
+        if (length == 0) return;
+        var location = editor.Document.GetLocation(start);
+        editor.ScrollTo(location.Line, location.Column);
+    }
+
+    private void ShowSqlTarget(object sender, RoutedEventArgs e) => RevealSource();
+
+    private void ShowColumn(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel { SqlTarget: { HasColumn: true } link })
+            SelectText(SqlEditor, link.ColumnStart, link.ColumnLength);
     }
 
     private GridLength rankingWidth;
