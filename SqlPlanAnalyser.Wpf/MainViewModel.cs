@@ -47,6 +47,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     public IReadOnlyList<OperatorFilter> Filters => OperatorFilter.Choices;
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
+    [ObservableProperty] private OperatorProperties? properties;
     [ObservableProperty] private string details = "";
     private ExecutionPlan? plan;
     [ObservableProperty] private bool showPlanXml;
@@ -394,6 +395,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         ToggleSubtreeCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRank));
         if (Navigation != null) SqlTarget = Navigation.Locate(value?.Operator);
+        Properties = value == null ? null : new OperatorProperties(value.Operator);
         Details = value == null ? "" : Describe(value);
     }
 
@@ -447,11 +449,6 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             AddMetric("Worker elapsed skew", metrics.ElapsedSkew, "×");
             lines.Add("");
         }
-        AddMetric("Estimated rows per execution", row.Resources.EstimatedRows, "");
-        Add("Database", op.Database);
-        Add("Schema", op.Schema);
-        Add("Table", op.Table);
-        Add("Index", op.Index);
         Add("Parallel", op.Parallel);
         Add("Query DOP", op.Query?.DegreeOfParallelism);
         if (row.HasRuntime)
@@ -460,24 +457,12 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
             Add("Query elapsed", DurationConverter.Format(op.Query?.ElapsedMs));
             Add("ExclusiveProfileTimeActive", op.Query?.ExclusiveProfileTimeActive);
         }
-        Add("Estimated mode", op.EstimatedMode);
-        Add("Estimated rows read", op.EstimatedRowsRead);
-        Add("Estimated rebinds", op.EstimatedRebinds);
-        Add("Estimated rewinds", op.EstimatedRewinds);
-        Add("Estimated CPU cost", op.EstimatedCpu);
-        Add("Estimated I/O cost", op.EstimatedIo);
-        Add("Estimated subtree cost", op.EstimatedSubtreeCost);
-        Add("Output", op.OutputReferences.Count == 0 ? string.Join(", ", op.OutputColumns) :
-            string.Join(", ", op.OutputReferences.Select(c => (c.Alias ?? c.Table) is string qualifier
-                ? $"{qualifier}.{c.Name}" : c.Name)));
         Add("Runtime records", op.Counters.Count);
         foreach (var counter in op.Counters)
         {
             lines.Add("");
             foreach (var pair in counter.Attributes) Add(pair.Key, pair.Value);
         }
-        lines.AddRange(op.Warnings);
-        lines.AddRange(op.Predicates);
         return string.Join(Environment.NewLine, lines);
     }
 }

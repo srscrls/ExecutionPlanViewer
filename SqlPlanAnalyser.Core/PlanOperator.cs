@@ -32,6 +32,8 @@ public sealed class PlanOperator
     public required IReadOnlyList<ThreadCounters> Counters { get; init; }
     public IReadOnlyList<OutputColumn> OutputReferences { get; init; } = [];
     public required IReadOnlyList<string> OutputColumns { get; init; }
+    public IReadOnlyList<PlanDetail> PredicateDetails { get; init; } = [];
+    public IReadOnlyList<PlanDetail> WarningDetails { get; init; } = [];
     public required IReadOnlyList<string> Predicates { get; init; }
     public required IReadOnlyList<string> Warnings { get; init; }
     public required Func<string> ReadXml { get; init; }

@@ -180,6 +180,10 @@ public static class ShowPlanParser
     {
         var local = LocalElements(node).ToArray();
         var obj = local.FirstOrDefault(e => e.Name.LocalName == "Object");
+        var predicates = local.Where(e => e.Name.LocalName is "SeekPredicates" or "Predicate" or "Residual"
+            or "ProbeResidual" or "PassThru" or "StartupExpressionPredicate").ToArray();
+        var warnings = local.Where(e => e.Name.LocalName == "Warnings" ||
+            (e.Name.LocalName == "Convert" && Flag(e, "Implicit") == true)).ToArray();
         return new()
         {
             Evidence = ReadEvidence(local),
@@ -215,12 +219,60 @@ public static class ShowPlanParser
                 .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
                     Attr(e, "Schema"), Attr(e, "Database"))).ToArray() ?? [],
             OutputColumns = Child(node, "OutputList")?.Elements().Select(e => Attr(e, "Column") ?? e.ToString()).ToArray() ?? [],
-            Predicates = local.Where(e => e.Name.LocalName is "SeekPredicates" or "Predicate" or "Residual"
-                or "ProbeResidual" or "PassThru" or "StartupExpressionPredicate").Select(e => e.ToString()).ToArray(),
-            Warnings = local.Where(e => e.Name.LocalName == "Warnings" ||
-                (e.Name.LocalName == "Convert" && Flag(e, "Implicit") == true)).Select(e => e.ToString()).ToArray(),
+            Predicates = predicates.Select(e => e.ToString()).ToArray(),
+            PredicateDetails = predicates.SelectMany(ReadPredicateDetails).ToArray(),
+            Warnings = warnings.Select(e => e.ToString()).ToArray(),
+            WarningDetails = warnings.SelectMany(ReadWarningDetails).ToArray(),
             ReadXml = () => node.ToString()
         };
+    }
+
+    private static IEnumerable<PlanDetail> ReadPredicateDetails(XElement predicate)
+    {
+        if (predicate.Name.LocalName == "SeekPredicates")
+        {
+            var ranges = predicate.Descendants().Where(e => e.Name.LocalName is "Prefix" or "StartRange" or "EndRange");
+            bool found = false;
+            foreach (var range in ranges)
+            {
+                found = true;
+                var columns = Child(range, "RangeColumns")?.Elements().Select(c => Attr(c, "Column")).ToArray();
+                var values = Child(range, "RangeExpressions")?.Elements().Select(e => Attr(e, "ScalarString")).ToArray();
+                var comparison = Attr(range, "ScanType") switch
+                {
+                    "EQ" => "=", "GT" => ">", "GE" => ">=", "LT" => "<", "LE" => "<=",
+                    var other => other
+                };
+                var text = columns is { Length: > 0 } && columns.All(c => c != null) &&
+                    values?.Length == columns.Length && values.All(v => v != null) && comparison != null
+                    ? $"{string.Join(", ", columns)} {comparison} {string.Join(", ", values)}"
+                    : range.ToString();
+                yield return new(range.Name.LocalName, text);
+            }
+            if (found) yield break;
+        }
+        yield return new(predicate.Name.LocalName, Attr(Child(predicate, "ScalarOperator"), "ScalarString") ?? predicate.ToString());
+    }
+
+    private static IEnumerable<PlanDetail> ReadWarningDetails(XElement warning)
+    {
+        static string Fields(XElement element) => string.Join(Environment.NewLine,
+            element.Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => $"{a.Name.LocalName} = {a.Value}"));
+
+        if (warning.Name.LocalName == "Convert")
+        {
+            yield return new("Implicit conversion", Attr(warning.Parent, "ScalarString") ?? Fields(warning));
+            yield break;
+        }
+
+        var fields = Fields(warning);
+        if (fields.Length > 0) yield return new("Warnings", fields);
+        foreach (var item in warning.Elements())
+        {
+            if (item.Name.LocalName == "SpillOccurred" && Flag(item, "Detail") == false) continue;
+            var text = Fields(item);
+            yield return new(item.Name.LocalName, item.HasElements || text.Length == 0 ? item.ToString() : text);
+        }
     }
 
     private static GrantEvidence? ReadGrant(XElement query, XElement? grant)
