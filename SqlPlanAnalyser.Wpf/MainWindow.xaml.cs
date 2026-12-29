@@ -99,21 +99,20 @@ public partial class MainWindow : Window
         }
     }
 
-    private OperatorXmlWindow? operatorWindow;
+    private void OpenOperatorXml(object sender, RoutedEventArgs e) => OpenXml(false);
+    private void OpenStatementXml(object sender, RoutedEventArgs e) => OpenXml(true);
 
-    private void OpenOperatorXml(object sender, RoutedEventArgs e)
+    private void OpenXml(bool statement)
     {
-        if (operatorWindow == null)
+        var existing = OwnedWindows.OfType<OperatorXmlWindow>().FirstOrDefault(w => w.StatementMode == statement);
+        if (existing == null)
         {
-            operatorWindow = new OperatorXmlWindow((MainViewModel)DataContext) { Owner = this };
-            operatorWindow.Closed += (_, _) => operatorWindow = null;
-            operatorWindow.Show();
+            var window = new OperatorXmlWindow((MainViewModel)DataContext, statement) { Owner = this };
+            window.Show();
+            return;
         }
-        else
-        {
-            if (operatorWindow.WindowState == WindowState.Minimized) operatorWindow.WindowState = WindowState.Normal;
-            operatorWindow.Activate();
-        }
+        if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+        existing.Activate();
     }
 
     private GridLength inspectorWidth = new(3, GridUnitType.Star);

@@ -7,6 +7,10 @@ namespace SqlPlanAnalyser.Visualisation;
 public sealed class SqlNavigation : TSqlFragmentVisitor
 {
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+    private readonly List<(NamedTableReference Table, string Name, SqlRange Range)> qualifiedColumns = [];
+    private readonly List<QueryDerivedTable> derivedTables = [];
+    public override void Visit(QueryDerivedTable node) => derivedTables.Add(node);
+
     private readonly List<NamedTableReference> tables = [];
     private readonly List<(QuerySpecification Scope, NamedTableReference? Table, string Name, SqlRange Range)> projections = [];
     private readonly List<QuerySpecification> queries = [];
@@ -59,7 +63,18 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         {
             token.ThrowIfCancellationRequested();
             if (column.MultiPartIdentifier?.Identifiers is not { Count: > 0 } parts ||
-                Scope(column) is not { } scope || !scope.SelectElements.Any(e => Inside(column, e))) continue;
+                Scope(column) is not { } scope) continue;
+            // A correlated reference can bind to an enclosing query unless a nearer alias hides it.
+            if (Qualifier(column) is string qualifier)
+            {
+                var binding = tables.Where(t => Names.Equals(qualifier, Qualifier(t)) &&
+                        owners[t] is { } owner && Inside(column, owner))
+                    .MinBy(t => owners[t]!.FragmentLength);
+                if (binding != null && !derivedTables.Any(t => Names.Equals(t.Alias?.Value, qualifier) &&
+                    Scope(t) is { } owner && Inside(column, owner) && owner.FragmentLength <= owners[binding]!.FragmentLength))
+                    qualifiedColumns.Add((binding, parts[^1].Value, new(column.StartOffset, column.FragmentLength)));
+            }
+            if (!scope.SelectElements.Any(e => Inside(column, e))) continue;
             NamedTableReference? table = null;
             if (Qualifier(column) is string alias)
             {
@@ -171,7 +186,7 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
     {
         if (op == null) return new("Select a scan, seek or join to locate it in the SQL.");
         if (!valid) return new("SQL is incomplete or unsupported. Use View operator XML in Properties.");
-        if (IsJoin(op)) return LocateOutputs(op, LocateJoin(op));
+        if (IsJoin(op)) return LocateOuterReferences(op, LocateOutputs(op, LocateJoin(op)));
         if (!IsAccess(op)) return new("SQL links are available for scans, seeks and joins.");
         if (alternatives.TryGetValue(op, out var options))
             return new($"{options.Length} possible table references · blue highlights") {
@@ -197,6 +212,25 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         return candidates.Length == 1
             ? target with { ColumnStart = candidates[0].StartOffset, ColumnLength = candidates[0].FragmentLength }
             : target;
+    }
+
+    private SqlLink LocateOuterReferences(PlanOperator op, SqlLink link)
+    {
+        if (op.OuterReferences.Count == 0) return link;
+        var ranges = qualifiedColumns.Where(c => op.OuterReferences.Any(reference =>
+            reference.Table != null && Names.Equals(Unquote(reference.Name), c.Name) &&
+            Names.Equals(Unquote(reference.Table), c.Table.SchemaObject.BaseIdentifier.Value) &&
+            Names.Equals(Unquote(reference.Alias ?? reference.Table), Qualifier(c.Table)) &&
+            Compatible(reference.Schema, c.Table.SchemaObject.SchemaIdentifier) &&
+            Compatible(reference.Database, c.Table.SchemaObject.DatabaseIdentifier)))
+            .Select(c => c.Range).Except(link.Locations).ToArray();
+        if (ranges.Length == 0) return link;
+        return link with
+        {
+            Candidates = link.Candidates.Concat(ranges).OrderBy(r => r.Start).ToArray(),
+            Message = $"{ranges.Length} possible outer references in blue" +
+                (link.HasCandidates || link.Length > 0 ? $" · {link.Message}" : "")
+        };
     }
 
     private SqlLink LocateOutputs(PlanOperator op, SqlLink join)

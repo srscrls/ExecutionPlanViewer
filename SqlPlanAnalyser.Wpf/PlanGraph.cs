@@ -125,7 +125,7 @@ public sealed class PlanGraph : FrameworkElement
             MetricReliability.Estimated => " E",
             _ => ""
         };
-        return $"{label}   {(metric?.IsLowerBound == true ? "≥ " : "")}{DurationConverter.Format(metric?.Value)}{mark}";
+        return $"{label}   {(metric?.IsLowerBound == true ? "≥ " : metric?.IsUpperBound == true ? "≤ " : "")}{DurationConverter.Format(metric?.Value)}{mark}";
     }
 
     public void Select(PlanOperator? op)

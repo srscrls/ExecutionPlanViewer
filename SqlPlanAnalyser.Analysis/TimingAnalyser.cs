@@ -149,22 +149,8 @@ public static class TimingAnalyser
                 var counter = op.Counters[0];
                 var total = Milliseconds.Estimated(value.Value,
                     $"{source}, assumed inclusive row total across {counter.Executions} calls.");
-                // Only compare completed, one-to-one Top and scan calls in the opt-in serial row path.
-                if (op.Physical == "Top" && op.Children.Count == 1 && counter.EndOfScans == counter.Executions)
-                {
-                    var child = op.Children[0];
-                    if (child.Physical is ("Table Scan" or "Index Scan" or "Clustered Index Scan") &&
-                        child.Children.Count == 0 && child.Counters is [{ ExecutionMode: "Row" } scan] &&
-                        scan.Executions == counter.Executions && scan.EndOfScans == scan.Executions &&
-                        inputFor(child)?.SubtreeMs.Value is long duration && duration <= value.Value)
-                    {
-                        var residual = Milliseconds.Estimated(value.Value - duration,
-                            $"{source} ({value} ms) minus scan {child.NodeId} ({duration} ms), assuming inclusive " +
-                            $"row timing across {counter.Executions} matching completed calls. Millisecond precision limits this estimate.");
-                        return new(raw, residual, total);
-                    }
-                }
-                return Reject(rejection) with { SubtreeMs = total };
+                var selfEstimate = RepeatedSelf(op, value.Value, source, inputFor);
+                return new(raw, selfEstimate, total);
             }
         }
         if (rejection != null) return Reject(rejection);
@@ -314,6 +300,43 @@ public static class TimingAnalyser
 
         var cpu = new TimingBreakdown(rawCpu, Sum("self", t => t.SelfMs), Sum("subtree", t => t.SubtreeMs));
         return new(op, cpu, elapsed) { LongestWorkerMs = longest };
+    }
+
+    private static Milliseconds RepeatedSelf(PlanOperator op, long total, string source,
+        Func<PlanOperator, TimingBreakdown?> inputFor)
+    {
+        var calls = op.Counters[0].Executions;
+        bool Matches(PlanOperator node) =>
+            node.Counters is [{ Thread: 0, ExecutionMode: "Row" } counter] &&
+            counter.Executions == calls && counter.EndOfScans == calls;
+        if (!SupportedInputs(op) || !Matches(op))
+            return Milliseconds.Unavailable(source, "Repeated calls require a supported shape and matching completed scans.");
+
+        long remaining = total;
+        bool ceiling = false;
+        var inputs = new List<string>();
+        foreach (var child in op.Children)
+        {
+            var subtree = inputFor(child)?.SubtreeMs;
+            var measured = child;
+            if (subtree?.IsLowerBound == true && child.Physical == "Compute Scalar" &&
+                child.Counters.Count == 0 && child.Children is [var input] && IsLeaf(input))
+            {
+                measured = input;
+                ceiling = true;
+            }
+            if (!Matches(measured) || !(IsLeaf(measured) || SupportedInputs(measured)) ||
+                subtree?.Value is not long duration || duration < 0 || duration > remaining)
+                return Milliseconds.Unavailable(source,
+                    $"Input {child.NodeId} requires a compatible row total within the parent time and {calls} completed calls.");
+            remaining -= duration;
+            inputs.Add($"node {measured.NodeId} ({duration} ms)");
+        }
+        var note = ceiling ? " Upper bound only. The remainder includes unmeasured Compute Scalar work." : "";
+        return Milliseconds.Estimated(remaining,
+            $"{source} ({total} ms) minus {string.Join(" and ", inputs)}, assuming inclusive row timing over " +
+            $"{calls} matching completed calls. Millisecond precision limits this estimate." + note)
+            with { IsUpperBound = ceiling };
     }
 
     private static bool RepeatedSerialInput(PlanOperator child) =>

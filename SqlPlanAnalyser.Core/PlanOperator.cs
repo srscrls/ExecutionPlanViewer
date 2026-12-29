@@ -36,6 +36,7 @@ public sealed class PlanOperator
     public string? EstimatedMode { get; init; }
     public bool? Parallel { get; init; }
     public required IReadOnlyList<ThreadCounters> Counters { get; init; }
+    public IReadOnlyList<OutputColumn> OuterReferences { get; init; } = [];
     public IReadOnlyList<OutputColumn> OutputReferences { get; init; } = [];
     public required IReadOnlyList<string> OutputColumns { get; init; }
     public IReadOnlyList<PlanDetail> PredicateDetails { get; init; } = [];

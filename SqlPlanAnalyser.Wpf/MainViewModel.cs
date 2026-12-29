@@ -17,15 +17,21 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     [ObservableProperty] private PlanLayout? layout;
     [ObservableProperty] private bool orderByNodeId;
     partial void OnOrderByNodeIdChanged(bool value) => RefreshOperators();
-    public string StatementSummary => StatementDetails.Describe(Statement, AllRows);
+    public IReadOnlyList<StatementDetails> StatementSections => Statement == null ? [] : StatementDetails.Sections(Statement).ToArray();
     public IReadOnlyList<StatementWait> Waits => Statement == null ? [] :
         StatementWait.All([Statement]).OrderByDescending(w => w.Wait.TimeMs).ToArray();
-    partial void OnAllRowsChanged(IReadOnlyList<OperatorAnalysis> value) => OnPropertyChanged(nameof(StatementSummary));
     private readonly SubtreeFolding folding = new();
     [ObservableProperty] private bool autoCollapse;
     [ObservableProperty] private IReadOnlyList<OperatorAnalysis> allRows = [];
-    [ObservableProperty] private IReadOnlyList<DiagnosticFinding> findings = [];
-    [ObservableProperty] private string findingStatus = "Open a plan to check for findings.";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleFindings), nameof(FindingSummary))]
+    private bool showAllFindings;
+    public IReadOnlyList<DiagnosticFinding> VisibleFindings => ShowAllFindings || SelectedRow == null
+        ? Findings : Findings.Where(f => ReferenceEquals(f.Context.Row?.Operator, SelectedRow.Operator)).ToArray();
+    public string FindingSummary => ShowAllFindings || SelectedRow == null || Findings.Count == 0
+        ? FindingStatus : $"Node {SelectedRow.Operator.NodeId} · {VisibleFindings.Count} of {Findings.Count} findings";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleFindings), nameof(FindingSummary))]
+    private IReadOnlyList<DiagnosticFinding> findings = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FindingSummary))] private string findingStatus = "Open a plan to check for findings.";
     public string FoldLabel => SelectedRow != null && folding.IsCollapsed(SelectedRow.Operator) ? "Expand" : "Collapse";
     public string GraphCount => Layout == null ? "" : $"{Layout.Nodes.Count:N0} visible";
     [ObservableProperty] private ListCollectionView rows = new(new List<OperatorAnalysis>());
@@ -173,7 +179,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         folding.Clear();
         AllRows = [];
         OnPropertyChanged(nameof(Waits));
-        OnPropertyChanged(nameof(StatementSummary));
+        OnPropertyChanged(nameof(StatementSections));
         var coverage = value == null ? null : new PlanCoverage([value]);
         EstimatedOnly = coverage?.EstimatedOnly == true;
         CoverageLabel = coverage?.Label ?? "";
@@ -358,6 +364,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
 
     partial void OnSelectedRowChanged(OperatorAnalysis? value)
     {
+        OnPropertyChanged(nameof(VisibleFindings));
+        OnPropertyChanged(nameof(FindingSummary));
         OnPropertyChanged(nameof(SqlObjectHint));
         if (value != null && folding.Reveal(value.Operator)) Relayout();
         OnPropertyChanged(nameof(FoldLabel));
@@ -368,7 +376,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         Calculations = value == null ? [] : TimingRow.For(value.Timing);
         TimingNotes = string.Join(Environment.NewLine, Calculations
             .SelectMany(r => new[] { r.Cpu, r.Elapsed })
-            .Where(m => m.UnavailableReason != null || m.IsLowerBound)
+            .Where(m => m.UnavailableReason != null || m.IsLowerBound || m.IsUpperBound)
             .Select(m => m.UnavailableReason ?? m.Provenance).Distinct());
         Resources = value?.HasRuntime == true ? ResourceDetails(value) : [];
     }

@@ -109,6 +109,9 @@
           <Setter Property="Text" Value="0 ms*"/>
           <Setter Property="Foreground" Value="#57697C"/>
          </DataTrigger>
+         <DataTrigger Binding="{Binding IsUpperBound}" Value="True">
+          <Setter Property="Text" Value="{Binding Value, Converter={StaticResource Duration}, StringFormat=≤ {0}}"/>
+         </DataTrigger>
          <DataTrigger Binding="{Binding IsLowerBound}" Value="True">
           <Setter Property="Text" Value="{Binding Value, Converter={StaticResource Duration}, StringFormat=≥ {0}}"/>
          </DataTrigger>
@@ -297,7 +300,7 @@
       <ToggleButton x:Name="StatisticsToggle" Content="Operator statistics" Click="ToggleSource" Padding="8,3" Margin="0,0,6,0"/>
       <Button x:Name="SqlToggle" Content="SQL statement…" Click="OpenSql" ToolTip="Open SQL for the selection or double-click an operator card" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="PropertiesToggle" Content="Properties" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
-      <ToggleButton x:Name="FindingsToggle" Content="{Binding Findings.Count, StringFormat=Findings ({0})}"
+      <ToggleButton x:Name="FindingsToggle" Content="Findings"
                     Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
       <ToggleButton x:Name="StatementToggle" Content="Statement" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"
                     ToolTip="Inspect the selected statement, captured SQL and waits"/>
@@ -386,6 +389,7 @@
                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Margin="0,8">
       <TextBlock Text="{Binding Statement.Number, StringFormat=Statement {0}}" Margin="12,0,0,8" FontWeight="SemiBold" FontSize="16"/>
+      <Button x:Name="StatementXmlButton" Content="View statement XML…" Click="OpenStatementXml" Margin="8,0,8,8" Padding="8,5"/>
       <Expander Header="Captured SQL" Style="{StaticResource PropertySection}" IsExpanded="True">
        <TextBox Text="{Binding Statement.Sql, Mode=OneWay, TargetNullValue=No captured SQL}" FontFamily="Consolas"
                 IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" MaxHeight="165" Padding="5"
@@ -426,10 +430,16 @@
         </TextBlock>
        </Grid>
       </Expander>
-      <Expander Header="Statement details" Style="{StaticResource PropertySection}" IsExpanded="True">
-       <TextBox Text="{Binding StatementSummary, Mode=OneWay}" TextWrapping="Wrap" BorderThickness="0"
-                Padding="5" IsReadOnly="True" Background="Transparent"/>
-      </Expander>
+      <ItemsControl ItemsSource="{Binding StatementSections}">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Expander Header="{Binding Heading}" Style="{StaticResource PropertySection}" IsExpanded="True">
+          <ItemsControl ItemsSource="{Binding Fields}" Style="{StaticResource PropertyList}"
+                        ItemTemplate="{StaticResource PropertyPair}" Tag="No memory grant information reported."/>
+         </Expander>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
      </StackPanel>
     </ScrollViewer>
     <DockPanel x:Name="PropertiesPanel" Visibility="Collapsed" Background="White">
@@ -598,8 +608,9 @@
      </ScrollViewer>
     </DockPanel>
     <DockPanel x:Name="FindingsPanel" Visibility="Collapsed" Background="White">
-      <TextBlock DockPanel.Dock="Top" Text="{Binding FindingStatus}" Margin="10" TextWrapping="Wrap" FontSize="13"/>
-      <ListBox x:Name="FindingList" ItemsSource="{Binding Findings}" HorizontalContentAlignment="Stretch" BorderThickness="0"
+      <CheckBox DockPanel.Dock="Top" IsChecked="{Binding ShowAllFindings}" Content="All statement findings" Margin="10,10,10,0"/>
+      <TextBlock DockPanel.Dock="Top" Text="{Binding FindingSummary}" Margin="10" TextWrapping="Wrap" FontSize="13"/>
+      <ListBox x:Name="FindingList" ItemsSource="{Binding VisibleFindings}" HorizontalContentAlignment="Stretch" BorderThickness="0"
                VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                VirtualizingPanel.ScrollUnit="Pixel">
        <ListBox.ItemTemplate>

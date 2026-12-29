@@ -19,7 +19,7 @@ public sealed record TimingRow(string Scope, Metric<long> Cpu, Metric<long> Elap
             _ => ""
         };
         return metric.Value == null ? "—" :
-            $"{(metric.IsLowerBound ? "≥ " : "")}{DurationConverter.Format(metric.Value)} {code}";
+            $"{(metric.IsLowerBound ? "≥ " : metric.IsUpperBound ? "≤ " : "")}{DurationConverter.Format(metric.Value)} {code}";
     }
 
     public static TimingRow[] For(OperatorTiming timing) =>

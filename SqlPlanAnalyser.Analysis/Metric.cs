@@ -2,6 +2,7 @@ namespace SqlPlanAnalyser.Analysis;
 
 public sealed record Metric<T> where T : struct
 {
+    public bool IsUpperBound { get; init; }
     public bool IsLowerBound { get; init; }
     public T? Value { get; }
     public MetricReliability Reliability { get; }

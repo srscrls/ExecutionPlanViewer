@@ -101,7 +101,7 @@ public class PartialTimingTests
         {
             tree.Replace("ActualEndOfScans=\"5\"", "ActualEndOfScans=\"4\""),
             tree.Replace("ActualEndOfScans=\"5\"", ""),
-            tree.Replace("Top", "Sort"),
+            tree.Replace("Top", "Index Spool"),
             tree.Replace("Clustered Index Scan", "Filter"),
             tree.Replace("Row", "Batch"),
             Node(1, "Top", 80, 91, child, 4).Replace("ActualExecutions=", "ActualEndOfScans=\"4\" ActualExecutions=")
@@ -110,6 +110,31 @@ public class PartialTimingTests
         var inconsistent = await Analyse(tree.Replace("ActualElapsedms=\"90\"", "ActualElapsedms=\"95\""));
         Assert.Null(inconsistent[0].Timing.Elapsed.SelfMs.Value);
         Assert.Equal(0, inconsistent[0].Timing.Cpu.SelfMs.Value);
+    }
+
+    [Fact]
+    public async Task RepeatedJoinsDeductWholeInputsOnceAndKeepUnknownScalarWorkSeparate()
+    {
+        var sort = Node(3, "Sort", 30, 35, Node(4, "Index Scan", 20, 21, calls: 5), 5);
+        var merge = Node(1, "Merge Join", 50, 60, Node(2, "Index Scan", 10, 12, calls: 5) + sort, 5);
+        var seek = Node(6, "Index Seek", 8, 9, calls: 5);
+        string Tree(string right) => Node(0, "Hash Match", 80, 90, merge + right, 5)
+            .Replace("ActualExecutions=", "ActualEndOfScans='5' ActualExecutions=");
+        var rows = await Analyse(Tree(Node(5, "Compute Scalar", null, 0, seek)));
+        Assert.Equal(10, rows[1].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(13, rows[1].Timing.Elapsed.SelfMs.Value);
+        Assert.Equal(10, rows[3].Timing.Cpu.SelfMs.Value);
+        Assert.Null(rows[5].Timing.Cpu.SelfMs.Value);
+        Assert.True(rows[0].Timing.Cpu.SelfMs.IsUpperBound);
+        Assert.Equal(22, rows[0].Timing.Cpu.SelfMs.Value);
+        Assert.Equal(21, rows[0].Timing.Elapsed.SelfMs.Value);
+        Assert.Null(rows[0].VerifiedSelfCpuMs);
+        Assert.Null(RankingMetric.TimeScopes[0].Rank(rows).Single(r => r.Row == rows[0]).Position);
+        var complete = (await Analyse(Tree(seek)))[0].Timing;
+        Assert.False(complete.Cpu.SelfMs.IsUpperBound);
+        Assert.Equal(22, complete.Cpu.SelfMs.Value);
+        Assert.Null((await Analyse(Tree(Node(6, "Index Seek", 8, 9, calls: 4))))[0].Timing.Cpu.SelfMs.Value);
+        Assert.Null((await Analyse(Tree(seek), estimate: false))[0].Timing.Cpu.SelfMs.Value);
     }
 
     private static string Node(int id, string name, long? cpu, long elapsed, string children = "", int calls = 1)

@@ -7,6 +7,30 @@ namespace SqlPlanAnalyser.Tests;
 public class SourceNavigationTests
 {
     [Fact]
+    public async Task OuterReferencesRespectCorrelatedAndShadowedAliasesAndStatementBoundaries()
+    {
+        var plan = await ShowPlanParser.ParseTextAsync("""
+            <ShowPlanXML><Batch><Statements><StmtSimple><QueryPlan>
+              <RelOp PhysicalOp="Nested Loops" LogicalOp="Inner Join"><NestedLoops>
+                <OuterReferences><ColumnReference Table="[Items]" Alias="[i]" Column="Ref"/></OuterReferences>
+                <RelOp PhysicalOp="Index Seek"/><RelOp PhysicalOp="Table Scan"/>
+              </NestedLoops></RelOp>
+            </QueryPlan></StmtSimple><StmtSimple StatementText="sibling"/></Statements></Batch></ShowPlanXML>
+            """);
+        const string sql = """
+            SELECT i.Ref FROM Items i WHERE EXISTS (SELECT 1 FROM Details d WHERE d.Id = [i].[Ref])
+              AND EXISTS (SELECT 1 FROM Other i WHERE i.Ref = 2);
+            SELECT i.Ref FROM Other i;
+            """;
+        var statement = plan.Statements[0] with { Sql = sql };
+        var xml = statement.ReadXml!(default);
+        Assert.Contains("Index Seek", xml);
+        Assert.DoesNotContain("sibling", xml);
+        var link = new SqlNavigation(statement).Locate(statement.Operators[0]);
+        Assert.Equal(new[] { "i.Ref", "[i].[Ref]" }, link.Candidates.Select(r => sql.Substring(r.Start, r.Length)));
+    }
+
+    [Fact]
     public async Task JoinOutputsUseQualifiedProjectionsInTheBestMatchingScope()
     {
         const string sql = """

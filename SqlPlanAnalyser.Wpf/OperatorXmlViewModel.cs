@@ -7,6 +7,8 @@ namespace SqlPlanAnalyser.Wpf;
 public partial class OperatorXmlViewModel : ObservableObject
 {
     [ObservableProperty] private bool includeChildren;
+    [ObservableProperty] private PlanStatement? statement;
+    partial void OnStatementChanged(PlanStatement? value) => RefreshCommand.Execute(null);
     [ObservableProperty] private PlanOperator? selection;
     [ObservableProperty] private string xml = "";
     [ObservableProperty] private string status = "";
@@ -20,14 +22,24 @@ public partial class OperatorXmlViewModel : ObservableObject
         var op = Selection;
         var include = IncludeChildren;
         Xml = "";
-        if (op == null)
+        var current = Statement;
+        if (current == null && op == null)
         {
-            Status = "Select an operator.";
+            Status = "No selection.";
             return;
         }
-        Status = "Formatting operator XML…";
+        Status = "Formatting XML…";
         try
         {
+            if (current != null)
+            {
+                var fragment = await Task.Run(() => current.ReadXml?.Invoke(token), token);
+                if (token.IsCancellationRequested || current != Statement) return;
+                Xml = fragment ?? "";
+                Status = fragment == null ? "Statement XML unavailable." : $"Statement {current.Number} · {current.Kind}";
+                return;
+            }
+            if (op == null) return;
             var text = await Task.Run(() => include
                 ? op.ReadSubtreeXml?.Invoke(token) ?? op.ReadXml()
                 : op.ReadLocalXml?.Invoke(token), token);

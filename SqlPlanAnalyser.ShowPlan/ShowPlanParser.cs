@@ -89,6 +89,7 @@ public static class ShowPlanParser
                     Attr(statement, "StatementText"), operators, queries)
                 {
                     Number = statements.Count + 1,
+                    ReadXml = token => FormatFragment(statement, true, token),
                     Optimisation = Attr(statement, "StatementOptmLevel"),
                     EarlyAbort = Attr(statement, "StatementOptmEarlyAbortReason"),
                     RetrievedFromCache = Flag(statement, "RetrievedFromCache")
@@ -230,23 +231,26 @@ public static class ShowPlanParser
                         ReadAheads = Long(e, "ActualReadAheads"),
                         EndOfScans = Long(e, "ActualEndOfScans")
                     }).ToArray(),
-            OutputReferences = Child(node, "OutputList")?.Elements()
-                .Where(e => e.Name.LocalName == "ColumnReference" && Attr(e, "Column") != null)
-                .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
-                    Attr(e, "Schema"), Attr(e, "Database"))).ToArray() ?? [],
+            OutputReferences = References(Child(node, "OutputList")?.Elements() ?? []),
+            OuterReferences = References(local.Where(e => e.Name.LocalName == "OuterReferences").Elements()),
             OutputColumns = Child(node, "OutputList")?.Elements().Select(e => Attr(e, "Column") ?? e.ToString()).ToArray() ?? [],
             Predicates = predicates.Select(e => e.ToString()).ToArray(),
             PredicateDetails = predicates.SelectMany(ReadPredicateDetails).ToArray(),
             Warnings = warnings.Select(e => e.ToString()).ToArray(),
             WarningDetails = warnings.SelectMany(ReadWarningDetails).ToArray(),
-            ReadLocalXml = token => FormatOperator(node, false, token),
-            ReadSubtreeXml = token => FormatOperator(node, true, token),
+            ReadLocalXml = token => FormatFragment(node, false, token),
+            ReadSubtreeXml = token => FormatFragment(node, true, token),
             ReadXml = () => node.ToString()
         };
     }
 
     // Strip source indentation on the display copy only. Skip input trees unless requested.
-    private static string FormatOperator(XElement node, bool includeChildren, CancellationToken token)
+    private static OutputColumn[] References(IEnumerable<XElement> elements) =>
+        elements.Where(e => e.Name.LocalName == "ColumnReference" && Attr(e, "Column") != null)
+            .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
+                Attr(e, "Schema"), Attr(e, "Database"))).ToArray();
+
+    private static string FormatFragment(XElement node, bool includeChildren, CancellationToken token)
     {
         var root = new XElement(node.Name, node.Attributes());
         var space = XNamespace.Xml + "space";

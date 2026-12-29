@@ -25,7 +25,7 @@ public sealed class RankingMetric
             var elapsed = select(row.Timing.Elapsed);
             // Subtree heat compares CPU only. Self and raw compare the larger duration.
             var peak = !rankByCpu && (cpu.Value == null || elapsed.Value > cpu.Value) ? elapsed : cpu;
-            return new(row, peak, peak.Value) { Cpu = cpu, Elapsed = elapsed };
+            return new(row, peak, peak.IsUpperBound ? null : peak.Value) { Cpu = cpu, Elapsed = elapsed };
         });
 
     private readonly Func<OperatorAnalysis, RankedOperator> project;
@@ -41,7 +41,7 @@ public sealed class RankingMetric
         => new(name, row =>
         {
             var metric = select(row);
-            return new(row, metric, metric.Value);
+            return new(row, metric, metric.IsUpperBound ? null : metric.Value);
         });
 
     public static IReadOnlyList<RankingMetric> Choices { get; } =
