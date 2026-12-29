@@ -259,6 +259,8 @@ public sealed class PlanGraph : FrameworkElement
         ToolTip = $"#{op.NodeId}  {op.Physical}  {op.Table}\n{metricName}";
         if (rank is { Cpu: { } cpu, Elapsed: { } elapsed })
         {
+            if (rank.RawCpu || rank.RawElapsed)
+                ToolTip += "\nRaw values may include inputs. They do not affect this ranking.";
             ToolTip += $"\n{Time("CPU", cpu)} · {cpu.UnavailableReason ?? cpu.Provenance}";
             ToolTip += $"\n{Time("Elapsed", elapsed)} · {elapsed.UnavailableReason ?? elapsed.Provenance}";
         }
@@ -331,11 +333,11 @@ public sealed class PlanGraph : FrameworkElement
                     compact ? 20 : 14, Ink, true, dpi, b.Width - (alerts == null ? 26 : 70));
                 if (!compact)
                     Label(dc, node.Operator.Table ?? node.Operator.Logical ?? "", x, b.Y + 26, 12, Muted, false, dpi);
-                Label(dc, rank == null ? "Filtered" : Time("CPU", rank.Cpu),
-                    x, b.Y + (compact ? 35 : 43), compact ? 18 : 15, Ink, true, dpi);
+                Label(dc, rank == null ? "Filtered" : Time(rank.CpuLabel, rank.DisplayCpu),
+                    x, b.Y + (compact ? 35 : 43), compact ? 16 : 14, Ink, true, dpi);
                 if (rank != null)
-                    Label(dc, Time("Elapsed", rank.Elapsed), x, b.Y + (compact ? 62 : 63), compact ? 18 : 15, Ink, true, dpi);
-                if (!compact) Label(dc, metricName, x, b.Y + 86, 12, Muted, false, dpi);
+                    Label(dc, Time(rank.ElapsedLabel, rank.DisplayElapsed), x, b.Y + (compact ? 62 : 63), compact ? 16 : 14, Ink, true, dpi);
+                if (!compact) Label(dc, rank is { RawCpu: true, RawElapsed: true } ? "Reported · scope unavailable" : metricName, x, b.Y + 86, 12, Muted, false, dpi);
             }
             if (rank == null) dc.Pop();
             if (alerts != null)

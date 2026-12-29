@@ -20,7 +20,7 @@ public partial class MainWindow : Window
         void FollowCard(PlanOperator op)
         {
             model.SelectNode(op);
-            if (FollowSql.IsChecked == true && !PlanTab.IsSelected && SqlNavigation.Supports(op))
+            if (FollowSql.IsChecked == true && SqlNavigation.Supports(op))
                 SqlTab.IsSelected = true;
             RevealSource();
         }
@@ -83,11 +83,8 @@ public partial class MainWindow : Window
                 colouring.Tokens = model.Navigation?.Tokens ?? [];
                 SqlEditor.TextArea.TextView.Redraw();
             }
-            if (args.PropertyName == nameof(model.FullXml)) PlanEditor.Text = model.FullXml?.Text ?? "";
-            if (args.PropertyName is nameof(model.FullXml) or nameof(model.SqlTarget) or nameof(model.SelectedRow)
-                or nameof(model.Statement))
+            if (args.PropertyName is nameof(model.SqlTarget) or nameof(model.SelectedRow) or nameof(model.Statement))
                 RevealSource();
-            if (args.PropertyName == nameof(model.OperatorXml)) XmlEditor.Text = model.OperatorXml;
             if (args.PropertyName == nameof(model.SelectedRank))
                 Dispatcher.InvokeAsync(() =>
                 {
@@ -106,12 +103,39 @@ public partial class MainWindow : Window
             var link = model.SqlTarget;
             SelectText(SqlEditor, link.Start, link.Length);
         }
-        if (!PlanTab.IsSelected || model.FullXml is not { } xml) return;
-        int line = model.SelectedRow is { } row ? xml.OperatorLines.GetValueOrDefault(row.Operator)
-            : model.Statement != null ? xml.StatementLines.GetValueOrDefault(model.Statement) : 0;
-        if (line < 1 || line > PlanEditor.Document.LineCount) return;
-        var target = PlanEditor.Document.GetLineByNumber(line);
-        SelectText(PlanEditor, target.Offset, target.Length);
+    }
+
+    private PlanXmlWindow? xmlWindow;
+
+    private void OpenXml(object sender, RoutedEventArgs e)
+    {
+        if (xmlWindow == null)
+        {
+            xmlWindow = new PlanXmlWindow((MainViewModel)DataContext) { Owner = this };
+            xmlWindow.Closed += (_, _) => xmlWindow = null;
+            xmlWindow.Show();
+        }
+        else
+        {
+            if (xmlWindow.WindowState == WindowState.Minimized) xmlWindow.WindowState = WindowState.Normal;
+            xmlWindow.Activate();
+        }
+    }
+
+    private GridLength inspectorWidth = new(3, GridUnitType.Star);
+
+    private void ToggleInspector(object sender, RoutedEventArgs e)
+    {
+        bool properties = sender == PropertiesToggle && PropertiesToggle.IsChecked == true;
+        bool findings = sender == FindingsToggle && FindingsToggle.IsChecked == true;
+        PropertiesToggle.IsChecked = properties;
+        FindingsToggle.IsChecked = findings;
+        PropertiesPanel.Visibility = properties ? Visibility.Visible : Visibility.Collapsed;
+        FindingsPanel.Visibility = findings ? Visibility.Visible : Visibility.Collapsed;
+        if (InspectorColumn.Width.Value > 0) inspectorWidth = InspectorColumn.Width;
+        InspectorSplitter.Visibility = properties || findings ? Visibility.Visible : Visibility.Collapsed;
+        InspectorColumn.MinWidth = properties || findings ? 240 : 0;
+        InspectorColumn.Width = properties || findings ? inspectorWidth : new GridLength(0);
     }
 
     private static void SelectText(TextEditor editor, int start, int length)
@@ -154,7 +178,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true && model.Statements.Contains(dialog.SelectedStatement!))
         {
             model.Statement = dialog.SelectedStatement;
-            StatementTab.IsSelected = true;
+            SqlTab.IsSelected = true;
         }
     }
 

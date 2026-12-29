@@ -19,12 +19,12 @@ Alternatively open SqlPlanAnalyser.slnx in a .NET 10 capable Visual Studio and s
 
 1. Choose **Open plan** and open [Actual.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Actual.sqlplan).
 2. Click a column header to sort. Select the scan and inspect the two runtime records under **Properties**. The first worker reports zero physical reads. The second omits that counter.
-3. Open **XML** to inspect the selected subtree with syntax highlighting.
+3. Choose **Plan XML** to inspect the selected operator in the full document. Leave the window open and select a different operator.
 4. Open [Estimated.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Estimated.sqlplan). Choose the second entry for the seek inside the procedure. The outer EXECUTE has no operators of its own.
 
 **Open plan** accepts both .sqlplan and .xml ShowPlan documents. **Paste XML** reads a complete copied document from the Windows clipboard. Both paths reject unrelated XML and DTDs. An import failure leaves the last plan open.
 
-**Statement timings** lists all statements across the document, initially ordered by statement number. SQL wraps over several lines. Each timing column highlights values at 50% of its positive maximum in amber and at 80% in coral. These colours show relative size within the file. The first columns show the statement number, SQL, CPU and elapsed time. Select a row and choose **Open statement** to inspect its graph and **Statement** tab. The tab shows waits, grants, DOP, optimisation, early abort, compilation, UDF times, operator timing coverage and SQL. Try [StatementReview.sqlplan](SqlPlanAnalyser.Tests/Fixtures/StatementReview.sqlplan).
+**Statement timings** lists all statements across the document, initially ordered by statement number. SQL wraps over several lines. Each timing column highlights values at 50% of its positive maximum in amber and at 80% in coral. These colours show relative size within the file. The first columns show the statement number, SQL, CPU and elapsed time. Select a row and choose **Open statement** to inspect its graph and SQL. Expand **Statement details** under **Properties** for waits, grants, DOP, optimisation, early abort, compilation, UDF times and operator timing coverage. Try [StatementReview.sqlplan](SqlPlanAnalyser.Tests/Fixtures/StatementReview.sqlplan).
 
 **Wait statistics** in Statement timings lists every reported query wait, with statement number, query number, type, duration, count and SQL. Choose **Open statement** from either tab. Waits may overlap. Types absent from the plan have no row.
 
@@ -34,28 +34,36 @@ Try [SerialSort.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SerialSort.sqlplan). The
 
 ## Follow a card into SQL or plan XML
 
-Open [SourceLinks.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SourceLinks.sqlplan). The lower panel has **Operator statistics**, **SQL statement** and **Plan XML** tabs.
+Open [SourceLinks.sqlplan](SqlPlanAnalyser.Tests/Fixtures/SourceLinks.sqlplan). The lower panel has **Operator statistics** and **SQL statement** tabs.
 
 1. With **Follow SQL** checked, click the clustered index seek in the graph or ranking. The SQL editor selects the table under alias `a`. **Column** selects `a.Code` and **Locate** returns to the table.
 2. Click the hash join to select the matching condition `b.ParentId = a.Id`. SQL links use the written table names and aliases, independently of the order of physical inputs.
-3. Open **Plan XML**. The full document is formatted on demand. Selecting another card keeps this tab active and moves to the matching RelOp. Switch statements to see the other node 0. When there is no selected operator, the view follows the statement. The right-hand **XML** tab still displays just the selected subtree.
+3. Open **Plan XML**. The full document is formatted on demand in a separate window. Selecting another card moves to the matching RelOp. Switch statements to see the other node 0. When there is no selected operator, the view follows the statement. Press **Plan XML** again to bring the existing window forward.
 4. Clear **Follow SQL** to keep the statistics grid open when clicking cards. If the SQL tab is already visible it still follows selection.
 
 AvalonEdit displays read-only text. [Microsoft ScriptDom](https://github.com/microsoft/SqlScriptDOM) (MIT) parses SQL locally for token colours and source ranges. A scan or seek can link to a unique named table. The index name itself often does not appear in SQL. **Column** requires one identified predicate column with one matching reference in WHERE or ON. Join navigation looks for one explicit ON condition with qualified references from both physical inputs.
 
 SQL links are best-effort. Optimisation can reorder or eliminate joins, expand views and introduce extra operators. Missing text, ambiguous aliases, implicit joins, truncated SQL and unsupported syntax can prevent matching. A highlighted range is a candidate, not proof of a database binding. Plan XML navigation uses element identity and remains available independently of SQL parsing. Formatting can change whitespace and omit an XML declaration.
 
+### Attach a local procedure when SQL is truncated
+
+In **SQL statement**, choose **Load SQL** for a .sql file or **Paste SQL** for clipboard text. Use the version that produced the plan. The application parses the source locally and never executes it. The script remains attached to the current plan in memory until you choose **Detach**, replace it or open another plan.
+
+The editor shows a candidate only when one SELECT, INSERT, UPDATE, DELETE or MERGE matches the captured tokens. Matching ignores comments, whitespace and keyword casing. A long incomplete prefix can identify a candidate too. Repeated statements, dynamic SQL, incompatible versions, broken tokens or unsupported syntax may prevent a match. Check the source label. When no unique match exists, the editor keeps the captured SQL. The original XML, timings and analysis always remain unchanged.
+
 ## Review automatic findings
 
-Choose **Findings** in the right panel to see prioritised checks for cardinality errors, excessive rows read, tempdb spills, implicit conversions, worker skew, costly lookups and spools, repeated loop inputs, residual filters, memory grants and possible missing indexes. Each entry shows its evidence and a suggested check. **Locate operator** reveals the affected node in the graph, grid and ranked list. Query-level warnings remain separate. Try the [six-finding example](SqlPlanAnalyser.Tests/Fixtures/Diagnostics.sqlplan) and see [diagnostic rules](DIAGNOSTICS.md) for thresholds and limitations.
+Choose **Findings** above the graph to see prioritised checks for cardinality errors, excessive rows read, tempdb spills, implicit conversions, worker skew, costly lookups and spools, repeated loop inputs, residual filters, memory grants and possible missing indexes. Each entry shows its evidence and a suggested check. **Locate operator** reveals the affected node in the graph, grid and ranked list. Query-level warnings remain separate. Try the [six-finding example](SqlPlanAnalyser.Tests/Fixtures/Diagnostics.sqlplan) and see [diagnostic rules](DIAGNOSTICS.md) for thresholds and limitations.
 
 ## Explore a statement
 
+- **Properties** and **Findings** toggle the right panel. Selecting the other button switches content. Both panels start closed.
+- Cards show **Raw CPU** or **Raw elapsed** when the selected scope is unavailable but SQL Server recorded a scalar value. These fallback values can include input work and do not contribute to ranking, colour or automatic folding. Choose **Raw counters · reported** to rank by the original counters.
 - **Rank and colour by** shows CPU and elapsed together. **Operator time · self** ranks only work attributed to the operator. **Aggregated time · subtree** ranks each branch including its inputs. **Raw counters · reported** shows original counters, which can include child work. Rank and colour use the larger available duration. The grid retains self times. Toggle **Ranking** above the graph to collapse or restore the sidebar and minimap. Equal values share a rank and retain plan order. A dash in the rank column means the metric is unavailable. **Ranked only** hides these entries while keeping measured zeroes.
 - **Ctrl+F** focuses Search. Enter `scan items` in the Actual fixture to match the operator and table together, or `#1` to match an exact node ID. Terms are case-insensitive and can match physical and logical names, database, schema, table, index and output columns.
 - Leave **Estimate inclusive row times** off for strict results. For serial row plans without a profiling flag, enabling it treats measured row intervals as inclusive and labels those subtree and self estimates **E**. The setting stays active across statements until cleared. A dash indicates unavailable attribution. A displayed zero can reflect millisecond precision. Hover over a card value to inspect the calculation.
 - Use the filter beside Search to narrow both views by warnings, predicates, parallelism, actual execution mode or missing runtime records. The rank numbers reflect the matching set. **Clear filters** resets the search, operator filter and Ranked only option.
-- Selecting an entry in either view brings it into view in the other and updates Properties and XML. Grid sorting is independent of rank order. A selection survives filtering when it still matches. If no operators match, both details tabs clear.
+- Selecting an entry in either view brings it into view in the other and updates Properties and XML. Grid sorting is independent of rank order. A selection survives filtering when it still matches. If no operators match, the XML window follows the statement.
 - **Columns** offers timing and resource presets, grouped checkboxes and **Show all columns**. Node ID and physical operator remain pinned. Drag headers to rearrange optional columns and drag the panel dividers to resize. Column choices last for this window session.
 
 ## Navigate the graphical plan
@@ -64,6 +72,8 @@ The graph above the grid shows the entire selected statement. Arrows point from 
 
 - Drag anywhere on the graph to pan. Roll the mouse wheel to zoom around the pointer or use **−** and **+** to zoom around the centre. **Fit** restores the overview and keeps it fitted when resizing. **Locate** centres the selected operator at 100%.
 - Select a node, list entry or grid row to highlight the same operator in all three views. A blue outline marks the selection. Filtered operators stay dimmed for context. Clicking one clears filters and selects it. Node identity is independent of the displayed ID.
+- **Properties** and **Findings** toggle the right panel. Selecting the other button switches content. Both panels start closed.
+- Cards show **Raw CPU** or **Raw elapsed** when the selected scope is unavailable but SQL Server recorded a scalar value. These fallback values can include input work and do not contribute to ranking, colour or automatic folding. Choose **Raw counters · reported** to rank by the original counters.
 - **Rank and colour by** controls both the list and the graph. The stripe on each ranking card matches the graph. Colours show the metric relative to the largest matching value, from teal at zero to red at the maximum. Grey means unavailable. High values alone do not imply an inefficient operator. Hover for the metric source or unavailable reason. Estimated plans lack reported timing. Their estimates remain sortable in the grid.
 - Zoom in for operator and object names, both durations and their reliability codes. At low zoom, colour blocks replace text. Below 3%, nearby nodes share a three-pixel cell. The selected operator takes priority, then the highest ranked node. Zoom in to distinguish individual nodes.
 
@@ -80,4 +90,4 @@ See [profiling results and instructions](PERFORMANCE.md) for large plan measurem
 
 The parser reads a complete XML tree in memory. Operator XML preserves the source elements and attributes with regenerated formatting. Typed fields cover common ShowPlan structures and the first local Object. Consult XML for other details. See [capture validation](VALIDATION.md) for tested SQL Server builds and [timing semantics](TIMING.md) for interpretation limits.
 
-Core holds the data model. ShowPlan reads XML. Wpf provides the MVVM interface and one DrawingVisual for the plan. Analysis provides serial, batch, mixed-mode and parallel metrics with provenance and unavailable reasons. Visualisation handles layout, bounds, viewport transforms, hit testing and culling without WPF. The renderer checks node and line bounds on each redraw and only draws those intersecting the padded viewport. Infrastructure owns the Windows picker, file access and SqlClient for future connections. The WPF startup code injects IPlanPicker and IPlanSource defined in Core. The explicit Microsoft.Bcl.Cryptography reference overrides a transitive version flagged by NuGet (NU1903).
+Core holds the data model. ShowPlan reads XML. Wpf provides the MVVM interface and one DrawingVisual for the plan. Analysis provides serial, batch, mixed-mode and parallel metrics with provenance and unavailable reasons. Visualisation handles layout, bounds, viewport transforms, hit testing and culling without WPF. The renderer checks node and line bounds on each redraw and only draws those intersecting the padded viewport. Infrastructure owns the Windows picker, file access and SqlClient for future connections. The WPF startup code injects IPlanPicker, IPlanSource and ISqlSource defined in Core. The explicit Microsoft.Bcl.Cryptography reference overrides a transitive version flagged by NuGet (NU1903).

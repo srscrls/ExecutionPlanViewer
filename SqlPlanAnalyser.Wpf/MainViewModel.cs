@@ -9,7 +9,7 @@ using SqlPlanAnalyser.Visualisation;
 
 namespace SqlPlanAnalyser.Wpf;
 
-public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : ObservableObject
+public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlSource sqlSource) : ObservableObject
 {
     [ObservableProperty] private string status = "Open a .sqlplan or .xml file, or paste a copied XML plan.";
     [ObservableProperty] private IReadOnlyList<PlanStatement> statements = [];
@@ -43,19 +43,57 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     public RankedOperator? SelectedRank => Ranking.FirstOrDefault(r => ReferenceEquals(r.Row, SelectedRow));
     [ObservableProperty] private OperatorAnalysis? selectedRow;
     [ObservableProperty] private string details = "";
-    [ObservableProperty] private bool showXml;
-    [ObservableProperty] private string operatorXml = "";
     private ExecutionPlan? plan;
     [ObservableProperty] private bool showPlanXml;
     [ObservableProperty] private PlanXml? fullXml;
     [ObservableProperty] private string xmlStatus = "Open a plan to view its XML.";
     [ObservableProperty] private SqlNavigation? navigation;
     [ObservableProperty] private SqlLink sqlTarget = new("Open a plan to view SQL.");
-    public string SqlText => Statement?.Sql ?? "";
+    [ObservableProperty] private string sqlText = "";
+    [ObservableProperty] private string sqlOrigin = "Plan text";
+    [ObservableProperty] private bool hasSource;
+    private ProcedureSource? procedure;
+
+    [RelayCommand]
+    private async Task AttachSqlAsync(string mode, CancellationToken token)
+    {
+        var current = plan;
+        if (current == null) return;
+        try
+        {
+            var sql = mode == "Paste" ? sqlSource.ReadClipboard() : await sqlSource.ChooseSqlAsync(token);
+            if (sql == null) return;
+            if (string.IsNullOrWhiteSpace(sql)) throw new InvalidDataException("Supply a SQL script first.");
+            var parsed = await Task.Run(() => new ProcedureSource(sql), token);
+            if (token.IsCancellationRequested || current != plan) return;
+            procedure = parsed;
+            HasSource = true;
+            await IndexSqlCommand.ExecuteAsync(Statement);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The plan or attached source changed.
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+            or System.Runtime.InteropServices.ExternalException)
+        {
+            if (current == plan) Status = $"Cannot attach SQL — {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void DetachSql()
+    {
+        AttachSqlCommand.Cancel();
+        procedure = null;
+        HasSource = false;
+        IndexSqlCommand.Execute(Statement);
+    }
 
     partial void OnShowPlanXmlChanged(bool value)
     {
         if (value && FullXml == null) LoadPlanXmlCommand.Execute(null);
+        if (!value) LoadPlanXmlCommand.Cancel();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -85,7 +123,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
     private async Task IndexSqlAsync(PlanStatement? current, CancellationToken token)
     {
         Navigation = null;
-        OnPropertyChanged(nameof(SqlText));
+        var attached = procedure;
+        SqlText = current?.Sql ?? "";
+        SqlOrigin = attached == null ? "Plan text" : "Plan text · no unique source match";
         if (current == null || string.IsNullOrWhiteSpace(current.Sql))
         {
             SqlTarget = new("No SQL text was supplied for this statement.");
@@ -94,8 +134,18 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         SqlTarget = new("Reading statement…");
         try
         {
-            var navigation = await Task.Run(() => new SqlNavigation(current, token), token);
-            if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
+            var (matched, navigation) = await Task.Run(() =>
+            {
+                var replacement = attached?.Match(current.Sql);
+                var statement = replacement == null ? current : current with { Sql = replacement };
+                return (replacement, new SqlNavigation(statement, token));
+            }, token);
+            if (token.IsCancellationRequested || !ReferenceEquals(Statement, current) || attached != procedure) return;
+            if (matched != null)
+            {
+                SqlText = matched;
+                SqlOrigin = "Attached SQL · candidate match";
+            }
             Navigation = navigation;
             SqlTarget = navigation.Locate(SelectedRow?.Operator);
         }
@@ -117,6 +167,9 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
             var plan = paste ? await source.LoadClipboardAsync(token) : await source.LoadAsync(path, token);
             token.ThrowIfCancellationRequested();
             LoadPlanXmlCommand.Cancel();
+            AttachSqlCommand.Cancel();
+            procedure = null;
+            HasSource = false;
             this.plan = plan;
             FullXml = null;
             if (ShowPlanXml) LoadPlanXmlCommand.Execute(null);
@@ -315,23 +368,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source) : Obs
         ToggleSubtreeCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRank));
         if (Navigation != null) SqlTarget = Navigation.Locate(value?.Operator);
-        OperatorXml = "";
         Details = value == null ? "" : Describe(value);
-        if (ShowXml) LoadXmlCommand.Execute(value?.Operator);
-    }
-
-    partial void OnShowXmlChanged(bool value)
-    {
-        if (value && OperatorXml.Length == 0) LoadXmlCommand.Execute(SelectedRow?.Operator);
-        if (!value) LoadXmlCommand.Cancel();
-    }
-
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task LoadXmlAsync(PlanOperator? op, CancellationToken token)
-    {
-        if (op == null) return;
-        var xml = await Task.Run(op.ReadXml);
-        if (!token.IsCancellationRequested && SelectedRow?.Operator == op) OperatorXml = xml;
     }
 
     private static string Describe(OperatorAnalysis row)

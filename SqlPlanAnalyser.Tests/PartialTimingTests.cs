@@ -27,6 +27,32 @@ public class PartialTimingTests
     }
 
     [Fact]
+    public async Task NestedLoopsWithUnexecutedSeekDisplaysRawWithoutRankingAsSelf()
+    {
+        var inputs = Node(9, "Nested Loops", 372, 378) + Node(12, "Clustered Index Seek", 0, 0, calls: 0);
+        var rows = await Analyse(Node(7, "Nested Loops", 372, 378, inputs), estimate: false);
+        foreach (var scope in RankingMetric.TimeScopes.Take(2))
+        {
+            var card = scope.Rank(rows).First();
+            Assert.Equal(7, card.Row.Operator.NodeId);
+            Assert.Null(card.Position);
+            Assert.Null(card.RelativeValue);
+            Assert.Null(card.Cpu!.Value);
+            Assert.Equal("Raw CPU", card.CpuLabel);
+            Assert.Equal("Raw elapsed", card.ElapsedLabel);
+            Assert.Equal(372, card.DisplayCpu!.Value);
+            Assert.Equal(378, card.DisplayElapsed!.Value);
+            Assert.Equal(MetricReliability.DirectlyReported, card.DisplayCpu.Reliability);
+            Assert.Empty(scope.Rank(rows, true));
+        }
+        var estimated = await Analyse(Node(7, "Nested Loops", 372, 378, inputs));
+        var branch = RankingMetric.TimeScopes[1].Rank(estimated)[0];
+        Assert.False(branch.RawCpu);
+        Assert.Equal(MetricReliability.Estimated, branch.DisplayCpu!.Reliability);
+        Assert.True(RankingMetric.TimeScopes[0].Rank(estimated)[0].RawElapsed);
+    }
+
+    [Fact]
     public async Task InsertAndConcatenationCountEachDirectInputOnce()
     {
         var inputs = Node(2, "Filter", 372, 378, Node(3, "Table-valued function", 372, 378, calls: 2))
