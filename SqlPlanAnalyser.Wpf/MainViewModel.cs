@@ -61,7 +61,7 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         AnalyseCommand.Execute(Statement);
     }
     [ObservableProperty] private string resultCount = "No operators";
-    public IReadOnlyList<RankingMetric> Metrics => RankingMetric.TimeScopes;
+    public IReadOnlyList<RankingMetric> Metrics { get; } = [.. RankingMetric.TimeScopes, RankingMetric.ActualRows];
     [ObservableProperty] private bool estimatedOnly;
     [ObservableProperty] private string coverageLabel = "";
     public RankingMetric ActiveMetric => EstimatedOnly ? RankingMetric.EstimatedCost : RankBy;

@@ -57,7 +57,7 @@ internal static class PlanProfile
         var rows = ResourceAnalyser.AnalyseStatement(statement);
         Measure("Layout", _ => new PlanLayout(operators));
         var layout = new PlanLayout(operators);
-        var metric = RankingMetric.Choices.Single(m => m.Name == "Rows returned");
+        var metric = RankingMetric.ActualRows;
         Measure("Rank", _ => metric.Rank(rows));
         var ranking = metric.Rank(rows);
         var values = ranking.Where(r => r.NumericValue.HasValue)

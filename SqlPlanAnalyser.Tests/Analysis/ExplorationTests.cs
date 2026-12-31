@@ -62,15 +62,20 @@ public class ExplorationTests
             """;
         var xml = $"""
             <ShowPlanXML><BatchSequence><Batch><Statements><StmtCursor>
-              {Query("2")}{Query("10")}{Query("10")}{Query("0")}{Query("")}
+              {Query("2")}{Query("31023788")}{Query("31023788")}{Query("0")}{Query("")}
             </StmtCursor></Statements></Batch></BatchSequence></ShowPlanXML>
             """;
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
         var statement = Assert.Single((await ShowPlanParser.ParseAsync(stream)).Statements);
         var rows = ResourceAnalyser.AnalyseStatement(statement);
         var matches = Filter("All operators").Apply(rows, "#0");
-        var ranking = Metric("Rows returned").Rank(matches);
+        var ranking = Metric("Actual rows").Rank(matches);
         Assert.Equal(new int?[] { 1, 1, 3, 4, null }, ranking.Select(r => r.Position));
+        Assert.All(ranking, entry => Assert.True(entry.RanksByRows));
+        Assert.Equal(31023788d, ranking[0].NumericValue);
+        Assert.Equal(1d, ranking[0].RelativeValue);
+        Assert.Equal(0d, ranking[3].RelativeValue);
+        Assert.Null(ranking[4].RelativeValue);
         Assert.Same(rows[1], ranking[0].Row);
         Assert.Same(rows[2], ranking[1].Row);
         Assert.Same(rows[3], ranking[3].Row);

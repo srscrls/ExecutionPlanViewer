@@ -9,6 +9,7 @@ public sealed class RankingMetric
         Create("Reported CPU (ms)", r => r.Timing.Cpu.ReportedMs),
         Create("Reported elapsed (ms)", r => r.Timing.Elapsed.ReportedMs)
     ];
+    public static RankingMetric ActualRows { get; } = Create("Actual rows", r => r.Resources.Rows);
     public static RankingMetric EstimatedCost { get; } = Create("Estimated subtree cost", r => r.EstimatedCost);
 
     public static IReadOnlyList<RankingMetric> TimeScopes { get; } =
@@ -55,7 +56,7 @@ public sealed class RankingMetric
         Create("Logical reads", r => r.Resources.LogicalReads),
         Create("Physical reads", r => r.Resources.PhysicalReads),
         Create("Rows read", r => r.Resources.RowsRead),
-        Create("Rows returned", r => r.Resources.Rows),
+        ActualRows,
         Create("Read / returned", r => r.Resources.RowsReadPerRow),
         Create("Cardinality error (×)", r => r.Resources.CardinalityErrorFactor),
         Create("Executions", r => r.Resources.Executions),

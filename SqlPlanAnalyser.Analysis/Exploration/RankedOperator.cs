@@ -21,6 +21,8 @@ public sealed class RankedOperator
     public Metric<long>? DisplayElapsed => RawElapsed ? Row.Timing.Elapsed.ReportedMs : Elapsed;
     public string CpuLabel => RawCpu ? "Raw CPU" : "CPU";
     public string ElapsedLabel => RawElapsed ? "Raw elapsed" : "Elapsed";
+    public bool RanksByRows => ReferenceEquals(Metric, Row.Resources.Rows);
+    public bool ShowTimes => Row.HasRuntime && !RanksByRows;
     public object Metric { get; }
     internal IComparable? Value { get; }
     public double? NumericValue => Value == null ? null : Convert.ToDouble(Value);

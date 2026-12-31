@@ -277,7 +277,12 @@ public sealed class PlanGraph : FrameworkElement
         var identity = $"#{op.NodeId}  {op.Physical}  {op.Table}";
         if (!string.IsNullOrEmpty(op.Index)) identity += $"\nIndex: {op.Index}";
         ToolTip = $"{identity}\n{metricName}";
-        if (rank is { Row.HasRuntime: false })
+        if (rank is { RanksByRows: true })
+        {
+            var rows = rank.Row.Resources.Rows;
+            ToolTip += $"   {rows.Value?.ToString("N0") ?? "—"} ({rows.Reliability})\n{rows.UnavailableReason ?? rows.Provenance}";
+        }
+        else if (rank is { Row.HasRuntime: false })
         {
             var cost = rank.Row.EstimatedCost;
             ToolTip = $"{identity}\nEstimated subtree cost   {cost.Value?.ToString("G6") ?? "—"}\n{cost.UnavailableReason ?? cost.Provenance}";
@@ -357,12 +362,17 @@ public sealed class PlanGraph : FrameworkElement
                 bool compact = scale < .78;
                 var header = $"#{node.Operator.NodeId}";
                 if (node.HiddenCount > 0) header += $"  +{node.HiddenCount}";
-                else if (rank is { Row.HasRuntime: true } && !compact)
+                else if (rank is { ShowTimes: true } && !compact)
                     header += rank is { RawCpu: true, RawElapsed: true } ? "  ·  raw" : $"  ·  {scopeLabel}";
                 Label(dc, header, x, b.Y + 6, compact ? 16 : 13, Muted, true, dpi,
                     b.Width - (alerts == null ? 26 : 70) - (showFold ? 28 : 0));
                 DrawOperatorName(dc, node, x, b.Y + 28, compact, dpi);
-                if (rank is { Row.HasRuntime: false })
+                if (rank is { RanksByRows: true })
+                {
+                    Label(dc, "Actual rows", x, b.Y + 63, 14, Muted, false, dpi);
+                    Label(dc, rank.Row.Resources.Rows.Value?.ToString("N0") ?? "—", x, b.Y + 80, 18, Ink, true, dpi);
+                }
+                else if (rank is { Row.HasRuntime: false })
                 {
                     Label(dc, "Estimated subtree cost", x, b.Y + 63, 14, Muted, false, dpi);
                     Label(dc, rank.Row.EstimatedCost.Value?.ToString("G6") ?? "—", x, b.Y + 80, 18, Ink, true, dpi);
