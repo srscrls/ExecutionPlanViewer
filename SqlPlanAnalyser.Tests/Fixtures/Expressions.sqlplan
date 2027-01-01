@@ -1,0 +1,21 @@
+<ShowPlanXML><BatchSequence><Batch><Statements>
+ <StmtSimple StatementId="1"><QueryPlan>
+  <RelOp NodeId="0" PhysicalOp="Filter"><OutputList><ColumnReference Column="Expr3"/></OutputList>
+   <Filter><Predicate><ScalarOperator><Identifier><ColumnReference Column="Expr3"/></Identifier></ScalarOperator></Predicate>
+    <RelOp NodeId="1" PhysicalOp="Stream Aggregate"><StreamAggregate>
+     <DefinedValues><DefinedValue><ColumnReference Column="Expr3"/><ScalarOperator ScalarString="SUM([Expr2])">
+      <Aggregate><ScalarOperator><Identifier><ColumnReference Column="Expr2"/></Identifier></ScalarOperator></Aggregate>
+     </ScalarOperator></DefinedValue></DefinedValues>
+     <RelOp NodeId="1" PhysicalOp="Compute Scalar"><ComputeScalar><DefinedValues>
+      <DefinedValue><ColumnReference Column="Expr2"/><ScalarOperator ScalarString="[Expr1]+[t].[Expr1]"/></DefinedValue>
+      <DefinedValue><ColumnReference Column="Expr1"/><ScalarOperator ScalarString="[a]*[b]"/></DefinedValue>
+     </DefinedValues></ComputeScalar></RelOp>
+    </StreamAggregate></RelOp>
+   </Filter>
+  </RelOp>
+ </QueryPlan></StmtSimple>
+ <StmtSimple StatementId="2"><QueryPlan><RelOp NodeId="1" PhysicalOp="Compute Scalar">
+  <ComputeScalar><DefinedValues><DefinedValue><ColumnReference Column="Expr1"/>
+   <ScalarOperator ScalarString="N'[Expr1]'"/></DefinedValue></DefinedValues></ComputeScalar>
+ </RelOp></QueryPlan></StmtSimple>
+</Statements></Batch></BatchSequence></ShowPlanXML>

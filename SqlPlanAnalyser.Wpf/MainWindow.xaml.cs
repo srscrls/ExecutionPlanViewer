@@ -152,6 +152,9 @@ public partial class MainWindow : Window
         bool properties = sender == PropertiesToggle && PropertiesToggle.IsChecked == true;
         bool findings = sender == FindingsToggle && FindingsToggle.IsChecked == true;
         bool statement = sender == StatementToggle && StatementToggle.IsChecked == true;
+        bool computed = sender == ComputedToggle && ComputedToggle.IsChecked == true;
+        ComputedToggle.IsChecked = computed;
+        ComputedPanel.Visibility = computed ? Visibility.Visible : Visibility.Collapsed;
         StatementToggle.IsChecked = statement;
         StatementPanel.Visibility = statement ? Visibility.Visible : Visibility.Collapsed;
         PropertiesToggle.IsChecked = properties;
@@ -159,9 +162,9 @@ public partial class MainWindow : Window
         PropertiesPanel.Visibility = properties ? Visibility.Visible : Visibility.Collapsed;
         FindingsPanel.Visibility = findings ? Visibility.Visible : Visibility.Collapsed;
         if (InspectorColumn.Width.Value > 0) inspectorWidth = InspectorColumn.Width;
-        InspectorSplitter.Visibility = properties || findings || statement ? Visibility.Visible : Visibility.Collapsed;
-        InspectorColumn.MinWidth = properties || findings || statement ? 240 : 0;
-        InspectorColumn.Width = properties || findings || statement ? inspectorWidth : new GridLength(0);
+        InspectorSplitter.Visibility = properties || findings || statement || computed ? Visibility.Visible : Visibility.Collapsed;
+        InspectorColumn.MinWidth = properties || findings || statement || computed ? 240 : 0;
+        InspectorColumn.Width = properties || findings || statement || computed ? inspectorWidth : new GridLength(0);
     }
 
     private GridLength rankingWidth;

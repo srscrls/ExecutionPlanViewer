@@ -150,6 +150,7 @@ public static class ShowPlanParser
     private static PlanOperator ParseOperator(XElement node, PlanOperator? parent, QueryStatistics? query)
     {
         var local = LocalElements(node).ToArray();
+        var definitions = local.Where(e => e.Name.LocalName == "DefinedValue" && Child(e, "ScalarOperator") != null).ToArray();
         var obj = local.FirstOrDefault(e => e.Name.LocalName == "Object");
         var predicates = local.Where(e => e.Name.LocalName is "SeekPredicates" or "Predicate" or "Residual"
             or "ProbeResidual" or "PassThru" or "StartupExpressionPredicate").ToArray();
@@ -182,7 +183,8 @@ public static class ShowPlanParser
                 {
                     true => "Ascending", false => "Descending", null => "Order unspecified"
                 }, ColumnName(Child(e, "ColumnReference")) ?? e.ToString())).ToArray(),
-            DefinedValues = local.Where(e => e.Name.LocalName == "DefinedValue" && Child(e, "ScalarOperator") != null)
+            ExpressionReferences = ReadReferences(local, definitions),
+            DefinedValues = definitions
                 .Select(e => new PlanDetail(ColumnName(Child(e, "ColumnReference")) ?? "Expression",
                     Attr(Child(e, "ScalarOperator"), "ScalarString") ?? e.ToString())).ToArray(),
             EstimatedRows = Number(node, "EstimateRows"),
@@ -219,6 +221,36 @@ public static class ShowPlanParser
         elements.Where(e => e.Name.LocalName == "ColumnReference" && Attr(e, "Column") != null)
             .Select(e => new OutputColumn(Attr(e, "Column")!, Attr(e, "Table"), Attr(e, "Alias"),
                 Attr(e, "Schema"), Attr(e, "Database"))).ToArray();
+
+    private static ExpressionReference[] ReadReferences(XElement[] local, XElement[] definitions)
+    {
+        var owners = definitions.Select((element, index) => (element, index))
+            .ToDictionary(pair => pair.element, pair => pair.index);
+        var result = new HashSet<ExpressionReference>();
+        foreach (var column in local.Where(e => e.Name.LocalName == "ColumnReference"))
+        {
+            if (column.Parent?.Name.LocalName == "DefinedValue" || Attr(column, "Table") != null ||
+                Attr(column, "Alias") != null || Attr(column, "Column") is not string name) continue;
+            int? owner = null;
+            string role = "Reference";
+            foreach (var ancestor in column.Ancestors())
+            {
+                var kind = ancestor.Name.LocalName;
+                if (kind == "RelOp") break;
+                if (owners.TryGetValue(ancestor, out var index))
+                {
+                    owner = index;
+                    role = "Formula";
+                    break;
+                }
+                if (kind is "OutputList" or "OrderBy" or "Predicate" or "SeekPredicates" or "Residual"
+                    or "ProbeResidual" or "HashKeysBuild" or "HashKeysProbe" or "OuterReferences" or "GroupBy")
+                    role = kind;
+            }
+            result.Add(new(name, role, owner));
+        }
+        return result.ToArray();
+    }
 
     private static string? ColumnName(XElement? column)
     {

@@ -7,6 +7,11 @@ public sealed class OperatorProperties
     public PlanOperator Operator { get; }
     public bool HasJoin => Operator.JoinDetails.Count > 0;
     public bool HasSort => Operator.SortDetails.Count > 0;
+    public bool HasObjectDetails => ObjectDetails.Count > 0;
+    public bool HasOutputs => Outputs.Count > 0;
+    public bool HasPredicates => Predicates.Count > 0;
+    public bool HasWarnings => Warnings.Count > 0;
+    public string DefinitionsTitle => $"Defined values ({Operator.DefinedValues.Count})";
     public bool HasDefinitions => Operator.DefinedValues.Count > 0;
     public bool HasWorkers => Operator.Counters.Count > 1;
     public string WorkersTitle => $"Worker statistics ({Operator.Counters.Count})";

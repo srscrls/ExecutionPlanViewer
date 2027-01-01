@@ -25,6 +25,7 @@ public sealed class PlanOperator
     public double? EstimatedRowsWithoutRowGoal { get; init; }
     public IReadOnlyList<PlanDetail> JoinDetails { get; init; } = [];
     public IReadOnlyList<PlanDetail> SortDetails { get; init; } = [];
+    public IReadOnlyList<ExpressionReference> ExpressionReferences { get; init; } = [];
     public IReadOnlyList<PlanDetail> DefinedValues { get; init; } = [];
     public double? EstimatedRows { get; init; }
     public double? EstimatedRowsRead { get; init; }

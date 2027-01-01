@@ -190,6 +190,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     partial void OnStatementChanged(PlanStatement? value)
     {
         CheckFindingsCommand.Cancel();
+        Expressions = [];
+        ExpressionSearch = "";
         SelectedRow = null;
         IndexSqlCommand.Execute(value);
         folding.Clear();
@@ -269,6 +271,37 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         }
     }
 
+    [ObservableProperty] private IReadOnlyList<ComputedExpression> expressions = [];
+    [ObservableProperty] private string expressionSearch = "";
+    [ObservableProperty] private bool selectedExpressionsOnly;
+    private ILookup<PlanOperator, ComputedExpression> expressionsByOperator =
+        Enumerable.Empty<ComputedExpression>().ToLookup(e => e.Operator);
+
+    public IEnumerable<ComputedExpression> SelectedExpressions =>
+        SelectedRow == null ? [] : expressionsByOperator[SelectedRow.Operator];
+
+    public IReadOnlyList<ComputedExpression> MatchingExpressions
+    {
+        get
+        {
+            var source = SelectedExpressionsOnly ? SelectedExpressions : Expressions;
+            var search = ExpressionSearch.Trim();
+            return source.Where(e => e.Label.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                e.Original.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
+
+    partial void OnExpressionsChanged(IReadOnlyList<ComputedExpression> value)
+    {
+        expressionsByOperator = value.ToLookup(e => e.Operator);
+        OnPropertyChanged(nameof(SelectedExpressions));
+        OnPropertyChanged(nameof(MatchingExpressions));
+    }
+
+    partial void OnSelectedExpressionsOnlyChanged(bool value) => OnPropertyChanged(nameof(MatchingExpressions));
+    partial void OnExpressionSearchChanged(string value) => OnPropertyChanged(nameof(MatchingExpressions));
+
+    [RelayCommand]
     public void SelectNode(PlanOperator op)
     {
         var row = AllRows.FirstOrDefault(r => ReferenceEquals(r.Operator, op));
@@ -316,9 +349,11 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         try
         {
             var estimate = EstimateInclusiveRows;
-            var analysis = await Task.Run(() => ResourceAnalyser.AnalyseStatement(current, token, estimate), token);
+            var (analysis, expressions) = await Task.Run(() =>
+                (ResourceAnalyser.AnalyseStatement(current, token, estimate), ExpressionIndex.Build(current, token)), token);
             if (token.IsCancellationRequested || !ReferenceEquals(Statement, current)) return;
             var selected = SelectedRow?.Operator;
+            Expressions = expressions;
             AllRows = analysis;
 
             Rows = new(analysis.ToList());
@@ -331,6 +366,10 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // A newer statement selection superseded this result.
+        }
+        catch (Exception ex)
+        {
+            if (current == Statement) Status = $"Cannot analyse statement - {ex.Message}";
         }
     }
 
@@ -388,6 +427,8 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
         ToggleSubtreeCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedRank));
         if (Navigation != null) SqlTarget = Navigation.Locate(value?.Operator);
+        OnPropertyChanged(nameof(SelectedExpressions));
+        if (SelectedExpressionsOnly) OnPropertyChanged(nameof(MatchingExpressions));
         Properties = value == null ? null : new OperatorProperties(value.Operator);
         Calculations = value == null ? [] : TimingRow.For(value.Timing);
         TimingNotes = string.Join(Environment.NewLine, Calculations

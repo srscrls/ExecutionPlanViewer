@@ -22,6 +22,14 @@ Alternatively open SqlPlanAnalyser.slnx in a .NET 10 capable Visual Studio and s
 3. Choose **Properties → View operator XML**. Switch operators and toggle **Include child operators** to inspect the formatted subtree.
 4. Open [Estimated.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Estimated.sqlplan). Double-click the second row for the seek inside the procedure. The outer EXECUTE has no operators of its own.
 
+### Inspect computed values
+
+Open [Expressions.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Expressions.sqlplan) and select the first statement. Choose **Computed values** beside **Statement** and search for `SUM`. Switch **Formatted** to **Resolved** to follow the calculation through both inputs. **Original** shows the captured scalar string. Copy and Expand use the displayed view.
+
+Open **Dependencies and usages** to navigate to an input or consumer. Select the Compute Scalar and choose **Properties** to see its two definitions. Empty sections stay hidden. The Computed values panel's **Selected operator only** filter follows graph selection.
+
+Resolved formulas are derived previews. Only unambiguous, unqualified references in the same operator or its input subtree are substituted. Cycles retain the repeated identifier. Very large expansions revert to the original formula. Missing scalar strings retain the XML for inspection. Usages describe references in the plan and cannot establish when or how often a scalar ran.
+
 **Open plan** accepts both .sqlplan and .xml ShowPlan documents. **Paste XML** reads a complete copied document from the Windows clipboard. Both paths reject unrelated XML and DTDs. An import failure leaves the last plan open.
 
 Multi-statement plans open in **Statements**. Single-statement plans open directly in **Execution Plan**. Click a row to select it without changing the diagram. Double-click the row, press Enter or choose **Open statement** to inspect it.

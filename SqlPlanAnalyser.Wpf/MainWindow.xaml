@@ -363,6 +363,7 @@
                       Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
         <ToggleButton x:Name="StatementToggle" Content="Statement" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"
                       ToolTip="Inspect the selected statement, captured SQL and waits"/>
+        <ToggleButton x:Name="ComputedToggle" Content="Computed values" Click="ToggleInspector" Padding="8,3" Margin="0,0,6,0"/>
         <Button Content="−" Click="ZoomOut" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
         <TextBlock x:Name="ZoomLabel" Text="100%" MinWidth="55" TextAlignment="Center" VerticalAlignment="Center"/>
         <Button Content="+" Click="ZoomIn" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
@@ -501,6 +502,18 @@
         </ItemsControl>
        </StackPanel>
       </ScrollViewer>
+      <DockPanel x:Name="ComputedPanel" Visibility="Collapsed" Background="White">
+       <StackPanel DockPanel.Dock="Top" Margin="10">
+        <TextBlock Text="{Binding Items.Count, ElementName=ExpressionList, StringFormat=Computed values ({0})}" FontSize="16" FontWeight="SemiBold"/>
+        <TextBlock Text="Search by expression, operator or formula" Margin="0,8,0,3" TextWrapping="Wrap"/>
+        <TextBox Text="{Binding ExpressionSearch, UpdateSourceTrigger=PropertyChanged, Delay=180}" Padding="4" AutomationProperties.Name="Search computed values"/>
+        <CheckBox Content="Selected operator only" IsChecked="{Binding SelectedExpressionsOnly}" Margin="0,8,0,0"/>
+       </StackPanel>
+       <ListBox x:Name="ExpressionList" ItemsSource="{Binding MatchingExpressions}" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel">
+        <ListBox.ItemTemplate><DataTemplate><local:ExpressionCard/></DataTemplate></ListBox.ItemTemplate>
+       </ListBox>
+      </DockPanel>
       <DockPanel x:Name="PropertiesPanel" Visibility="Collapsed" Background="White">
        <Button x:Name="OperatorXmlButton" DockPanel.Dock="Bottom" Content="View operator XML…" Click="OpenOperatorXml" Margin="8" Padding="8,5">
         <Button.Style>
@@ -529,6 +542,13 @@
             <TextBlock Grid.Row="3" Text="Logical" Foreground="#475F72"/>
             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Operator.Logical, TargetNullValue=—}" TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
           </Grid>
+          <Expander x:Name="DefinitionsSection" Style="{StaticResource PropertySection}" IsExpanded="False"
+                    DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Header="{Binding Properties.DefinitionsTitle}" Visibility="{Binding Properties.HasDefinitions, Converter={StaticResource VisibleIf}}">
+           <ItemsControl ItemsSource="{Binding SelectedExpressions}">
+            <ItemsControl.ItemTemplate><DataTemplate><local:ExpressionCard IsExpanded="False"/></DataTemplate></ItemsControl.ItemTemplate>
+           </ItemsControl>
+          </Expander>
           <Expander x:Name="RuntimeSection" Header="Runtime information" Style="{StaticResource PropertySection}"
                     IsExpanded="True" Visibility="{Binding HasRuntime, Converter={StaticResource VisibleIf}}">
            <StackPanel>
@@ -583,7 +603,7 @@
             <TextBlock Text="Costs are optimiser estimates without time units." Foreground="#536B80" FontSize="12" Margin="0,5,0,0" TextWrapping="Wrap"/>
            </StackPanel>
           </Expander>
-          <Expander x:Name="ObjectDetailsSection" Style="{StaticResource PropertySection}" Header="Object details">
+          <Expander x:Name="ObjectDetailsSection" Visibility="{Binding HasObjectDetails, Converter={StaticResource VisibleIf}}" Style="{StaticResource PropertySection}" Header="Object details">
            <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding ObjectDetails}"
                          ItemTemplate="{StaticResource PropertyPair}" Tag="No object reported for this operator."/>
           </Expander>
@@ -642,23 +662,19 @@
                     Visibility="{Binding HasSort, Converter={StaticResource VisibleIf}}">
            <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Operator.SortDetails}" ItemTemplate="{StaticResource PropertyEntry}"/>
           </Expander>
-          <Expander x:Name="DefinitionsSection" Style="{StaticResource PropertySection}" Header="Defined values"
-                    Visibility="{Binding HasDefinitions, Converter={StaticResource VisibleIf}}">
-           <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Operator.DefinedValues}" ItemTemplate="{StaticResource PropertyEntry}"/>
-          </Expander>
           <Expander x:Name="MemorySection" Style="{StaticResource PropertySection}" Header="Memory information"
                     Visibility="{Binding HasMemory, Converter={StaticResource VisibleIf}}">
            <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Memory}" ItemTemplate="{StaticResource PropertyPair}"/>
           </Expander>
-          <Expander x:Name="OutputsSection" Style="{StaticResource PropertySection}" Header="{Binding OutputsTitle}">
+          <Expander x:Name="OutputsSection" Visibility="{Binding HasOutputs, Converter={StaticResource VisibleIf}}" Style="{StaticResource PropertySection}" Header="{Binding OutputsTitle}">
            <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Outputs}"
                          ItemTemplate="{StaticResource PropertyEntry}" Tag="No output columns reported."/>
           </Expander>
-          <Expander x:Name="PredicatesSection" Style="{StaticResource PropertySection}" Header="{Binding PredicatesTitle}">
+          <Expander x:Name="PredicatesSection" Visibility="{Binding HasPredicates, Converter={StaticResource VisibleIf}}" Style="{StaticResource PropertySection}" Header="{Binding PredicatesTitle}">
            <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Predicates}"
                          ItemTemplate="{StaticResource PropertyEntry}" Tag="No predicates reported."/>
           </Expander>
-          <Expander x:Name="WarningsSection" Style="{StaticResource PropertySection}" Header="{Binding WarningsTitle}">
+          <Expander x:Name="WarningsSection" Visibility="{Binding HasWarnings, Converter={StaticResource VisibleIf}}" Style="{StaticResource PropertySection}" Header="{Binding WarningsTitle}">
            <ItemsControl Style="{StaticResource PropertyList}" ItemsSource="{Binding Warnings}"
                          ItemTemplate="{StaticResource PropertyEntry}" Tag="No warnings reported."/>
           </Expander>
