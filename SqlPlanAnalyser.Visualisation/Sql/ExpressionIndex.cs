@@ -51,7 +51,7 @@ public static class ExpressionIndex
             ComputedExpression? found = null;
             foreach (var candidate in names[name])
             {
-                if (candidate == owner || !InScope(candidate.Operator, consumer)) continue;
+                if (candidate == owner || !InScope(candidate.Operator, consumer, name)) continue;
                 if (found != null)
                 {
                     if (owner != null) owner.Notice = "Ambiguous input left unchanged: " + name;
@@ -65,7 +65,20 @@ public static class ExpressionIndex
         }
     }
 
-    private static bool InScope(PlanOperator definition, PlanOperator consumer)
+    private static bool InScope(PlanOperator definition, PlanOperator consumer, string name)
+    {
+        if (Below(definition, consumer)) return true;
+        // A loops inner input can read explicitly correlated outputs of its outer input.
+        for (var branch = consumer; branch.Parent is { } join; branch = join)
+        {
+            if (join.Physical == "Nested Loops" && join.Children is [var outer, var inner] && branch == inner &&
+                join.OuterReferences.Any(c => c.Table == null && c.Alias == null && c.Name.Trim('[', ']') == name)
+                && Below(definition, outer)) return true;
+        }
+        return false;
+    }
+
+    private static bool Below(PlanOperator definition, PlanOperator consumer)
     {
         for (PlanOperator? node = definition; node != null; node = node.Parent)
             if (node == consumer) return true;

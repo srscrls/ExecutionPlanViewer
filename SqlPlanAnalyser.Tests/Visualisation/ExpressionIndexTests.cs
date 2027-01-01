@@ -55,6 +55,25 @@ public class ExpressionIndexTests
         Assert.Throws<OperationCanceledException>(() => value.Resolve(new CancellationToken(true)));
     }
 
+    [Theory]
+    [InlineData("Expr1", "(42)+1")]
+    [InlineData("Expr9", "[Expr1]+1")]
+    public async Task InnerBranchOnlySeesDeclaredOuterReferences(string reference, string expected)
+    {
+        var plan = await ShowPlanParser.ParseTextAsync($"""
+          <ShowPlanXML><Batch><Statements><StmtSimple><QueryPlan>
+           <RelOp PhysicalOp="Nested Loops"><NestedLoops>
+            <OuterReferences><ColumnReference Column="{reference}"/></OuterReferences>
+            <RelOp><DefinedValues><DefinedValue><ColumnReference Column="Expr1"/>
+             <ScalarOperator ScalarString="42"/></DefinedValue></DefinedValues></RelOp>
+            <RelOp><DefinedValues><DefinedValue><ColumnReference Column="Expr2"/>
+             <ScalarOperator ScalarString="[Expr1]+1"/></DefinedValue></DefinedValues></RelOp>
+           </NestedLoops></RelOp>
+          </QueryPlan></StmtSimple></Statements></Batch></ShowPlanXML>
+          """);
+        Assert.Equal(expected, ExpressionIndex.Build(plan.Statements[0])[1].Resolve());
+    }
+
     [Fact]
     public void FormatsCaseAndPreservesLiteralWhitespace()
     {

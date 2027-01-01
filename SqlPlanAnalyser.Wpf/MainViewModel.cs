@@ -75,6 +75,16 @@ public partial class MainViewModel(IPlanPicker picker, IPlanSource source, ISqlS
     private ExecutionPlan? plan;
     [ObservableProperty] private SqlNavigation? navigation;
     [ObservableProperty] private SqlLink sqlTarget = new("Open a plan to view SQL.");
+    public event Action? FormulaRequested;
+
+    [RelayCommand]
+    private void ShowFormula(SqlLink? link)
+    {
+        if (link == null || Navigation == null) return;
+        SqlTarget = link;
+        FormulaRequested?.Invoke();
+    }
+
     [ObservableProperty] private string sqlText = "";
     [ObservableProperty] private string sqlOrigin = "Plan text";
     [ObservableProperty] private bool hasSource;

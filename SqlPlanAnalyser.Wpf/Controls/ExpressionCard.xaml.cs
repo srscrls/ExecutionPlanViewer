@@ -32,6 +32,10 @@ public partial class ExpressionCard : UserControl
         pending?.Cancel();
         using var request = new CancellationTokenSource();
         pending = request;
+        var navigation = ShowSource.Tag as SqlNavigation;
+        ShowSource.IsEnabled = false;
+        ShowSource.CommandParameter = null;
+        SourceSummary.Text = navigation == null ? "SQL unavailable" : "Matching SQL...";
         int mode = Mode.SelectedIndex;
         CopyButton.IsEnabled = ExpandButton.IsEnabled = false;
         Editor.Text = "";
@@ -53,6 +57,12 @@ public partial class ExpressionCard : UserControl
             colourizer.Tokens = tokens;
             Editor.Text = text;
             CopyButton.IsEnabled = ExpandButton.IsEnabled = true;
+            if (navigation == null) return;
+            var link = await Task.Run(() => navigation.LocateFormula(expression, request.Token), request.Token);
+            if (request.IsCancellationRequested || ShowSource.Tag != navigation) return;
+            SourceSummary.Text = link.Message;
+            ShowSource.CommandParameter = link;
+            ShowSource.IsEnabled = link.Length > 0 || link.HasCandidates;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception error) { Message.Text = error.Message; }

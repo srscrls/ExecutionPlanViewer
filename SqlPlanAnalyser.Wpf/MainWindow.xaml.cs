@@ -106,6 +106,7 @@ public partial class MainWindow : Window
             }
             if (args.PropertyName == nameof(model.SelectedRank)) QueueScroll();
         };
+        model.FormulaRequested += ShowSql;
         DataContext = model;
     }
 

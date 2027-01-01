@@ -1,0 +1,13 @@
+<ShowPlanXML><BatchSequence><Batch><Statements>
+ <StmtSimple StatementId="1" StatementText="SELECT dbo.Fee(o.Id, @currency) AS Charge, dbo.Fee(o.OtherId, @currency) AS OtherCharge, SUM(o.Qty * o.Price) AS Total FROM dealing.Orders AS o GROUP BY o.Id, o.OtherId">
+  <QueryPlan>
+   <RelOp NodeId="0" PhysicalOp="Stream Aggregate"><StreamAggregate>
+    <DefinedValues><DefinedValue><ColumnReference Column="Expr3"/><ScalarOperator ScalarString="SUM([Expr2])"/></DefinedValue></DefinedValues>
+    <RelOp NodeId="1" PhysicalOp="Compute Scalar"><ComputeScalar><DefinedValues>
+     <DefinedValue><ColumnReference Column="Expr1"/><ScalarOperator ScalarString="[Trading].[dbo].[Fee]([Trading].[dealing].[Orders].[Id],[@currency])"/></DefinedValue>
+     <DefinedValue><ColumnReference Column="Expr2"/><ScalarOperator ScalarString="CONVERT_IMPLICIT(decimal(18,4),[o].[Qty]*[o].[Price],0)"/></DefinedValue>
+    </DefinedValues></ComputeScalar></RelOp>
+   </StreamAggregate></RelOp>
+  </QueryPlan>
+ </StmtSimple>
+</Statements></Batch></BatchSequence></ShowPlanXML>

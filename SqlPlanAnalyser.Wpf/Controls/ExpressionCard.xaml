@@ -19,6 +19,7 @@
   <Expander IsExpanded="True" Expanded="Refresh" x:Name="Details">
    <Expander.Header><TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#164870"/></Expander.Header>
    <StackPanel Margin="2,5">
+    <TextBlock x:Name="SourceSummary" TextWrapping="Wrap" Foreground="#164870" Margin="2,0,0,4"/>
     <WrapPanel>
      <ComboBox x:Name="Mode" SelectedIndex="0" SelectionChanged="Refresh" Margin="0,2,5,2" AutomationProperties.Name="Formula view">
       <ComboBoxItem Content="Formatted"/>
@@ -27,6 +28,9 @@
      </ComboBox>
      <Button x:Name="CopyButton" Content="Copy" Click="Copy"/>
      <Button x:Name="ExpandButton" Content="Expand" Click="Expand"/>
+     <Button x:Name="ShowSource" Content="Show in SQL" IsEnabled="False"
+             Tag="{Binding DataContext.Navigation, RelativeSource={RelativeSource AncestorType=Window}, NotifyOnTargetUpdated=True}"
+             TargetUpdated="Refresh" Command="{Binding DataContext.ShowFormulaCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
      <Button Content="Go to node" Command="{Binding DataContext.SelectNodeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Operator}"/>
     </WrapPanel>
     <edit:TextEditor x:Name="Editor" IsReadOnly="True" WordWrap="True" FontFamily="Consolas" FontSize="14"

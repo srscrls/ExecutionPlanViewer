@@ -28,6 +28,12 @@ Open [Expressions.sqlplan](SqlPlanAnalyser.Tests/Fixtures/Expressions.sqlplan) a
 
 Open **Dependencies and usages** to navigate to an input or consumer. Select the Compute Scalar and choose **Properties** to see its two definitions. Empty sections stay hidden. The Computed values panel's **Selected operator only** filter follows graph selection.
 
+Open [FormulaLinks.sqlplan](SqlPlanAnalyser.Tests/Fixtures/FormulaLinks.sqlplan) and choose **Computed values**. Expand an expression in either inspector and choose **Show in SQL**. The aggregate links to Total through its resolved input. The scalar function links directly to Charge. The SQL window uses **Previous** and **Next** for ambiguous candidates.
+
+Matching compares SQL structure, aliases, object names and argument order against the displayed statement. It tries the original formula first, then resolves intermediate definitions if needed. **Exact structure** refers to normalised syntax. **High** includes resolved expressions and comparisons that omit an implicit conversion. **Possible** includes incomplete qualification or a function name and argument count with unresolved inputs. These are inferred links. Missing or invalid SQL, optimiser rewrites and expressions inside unavailable views can leave a formula unmatched.
+
+The matcher also compares CAST with default-style CONVERT and normalises trailing decimal zeros for navigation. If structure differs, **Possible** can point to qualified columns in one expression or on one line, derived outputs, aggregate inputs, or an expanded function or view. The reason appears beside the link. Shared inputs do not verify that the formulas produce the same result. Use Previous and Next to review competing locations. Some internal XML values, bit masks and range boundaries receive an explanation without a SQL link.
+
 Resolved formulas are derived previews. Only unambiguous, unqualified references in the same operator or its input subtree are substituted. Cycles retain the repeated identifier. Very large expansions revert to the original formula. Missing scalar strings retain the XML for inspection. Usages describe references in the plan and cannot establish when or how often a scalar ran.
 
 **Open plan** accepts both .sqlplan and .xml ShowPlan documents. **Paste XML** reads a complete copied document from the Windows clipboard. Both paths reject unrelated XML and DTDs. An import failure leaves the last plan open.

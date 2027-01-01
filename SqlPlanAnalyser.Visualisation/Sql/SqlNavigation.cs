@@ -4,7 +4,7 @@ using SqlPlanAnalyser.Core;
 namespace SqlPlanAnalyser.Visualisation;
 
 // Match syntax in the statement actually shown. Optimiser order and SQL source order may differ.
-public sealed class SqlNavigation : TSqlFragmentVisitor
+public sealed partial class SqlNavigation : TSqlFragmentVisitor
 {
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     private readonly List<(NamedTableReference Table, string Name, SqlRange Range)> qualifiedColumns = [];
@@ -35,9 +35,23 @@ public sealed class SqlNavigation : TSqlFragmentVisitor
         var script = parser.Parse(input, out var errors);
         Tokens = script.ScriptTokenStream ?? [];
         valid = errors.Count == 0;
-        if (!valid) return;
+        if (!valid)
+        {
+            // ShowPlan can capture the IF predicate without the controlled statement.
+            if (statement.Sql?.TrimStart().StartsWith("IF", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                using var completed = new StringReader(statement.Sql + "\nSELECT 1;");
+                var fragment = parser.Parse(completed, out var fragmentErrors);
+                if (fragmentErrors.Count == 0 && fragment is TSqlScript { Batches: [{ Statements:
+                    [IfStatement { Predicate: ExistsPredicate exists, ThenStatement: SelectStatement body }] }] }
+                    && body.StartOffset > statement.Sql.Length)
+                    existsFragment = exists;
+            }
+            return;
+        }
         script.Accept(this);
         IndexExpressions(token);
+        if (statement.Operators.Any(op => op.DefinedValues.Count > 0)) IndexFormulas(token);
         foreach (var join in joins)
         {
             token.ThrowIfCancellationRequested();
